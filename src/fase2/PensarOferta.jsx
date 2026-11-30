@@ -131,7 +131,7 @@ function Editable({ valor, onGuardar, puede, rows = 3, label, titulo, children }
   const ref = useRef(null)
   useEffect(() => { if (abierto) { setTxt(valor || ''); setTimeout(() => ref.current?.focus(), 30) } }, [abierto]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!abierto) return children(puede ? () => setAbierto(true) : null)
-  const guardar = () => { const t = txt.trim(); setAbierto(false); if (t && t !== (valor || '').trim()) onGuardar(t) }
+  const guardar = () => { const t = txt.trim(); setAbierto(false); if (t !== (valor || '').trim()) onGuardar(t) }
   return (
     <div className="po-edit">
       {titulo && <div className="po-hd">{titulo}</div>}
@@ -384,6 +384,8 @@ export function MiOferta({ propuesta, trabajo, calls, puede, puedeIA, evaluando,
     const a = actual()
     if (a.texto !== o.texto || a.precioUsd !== o.precioUsd || a.formaDePago !== o.formaDePago) onCambiar(a)
   }
+  const largo = texto.trim().length
+  const falta = !largo ? 'Escribí la oferta para evaluarla' : largo < 20 ? 'Contá un poco más para evaluarla' : !puedeIA ? 'Para evaluar hace falta estar sincronizado' : ''
   const lista = listaParaOfertar(propuesta, trabajo, calls)
   const m = mapaVisible(propuesta, trabajo)
   const vig = evaluacionVigente(trabajo, propuesta)
@@ -412,10 +414,10 @@ export function MiOferta({ propuesta, trabajo, calls, puede, puedeIA, evaluando,
       </div>
       {puede && (
         <div className="pie">
-          <button type="button" className="f2t-go" disabled={!puedeIA || evaluando || texto.trim().length < 20} onClick={() => onEvaluar(actual())} aria-busy={evaluando}>
+          <button type="button" className="f2t-go" disabled={!!falta || evaluando} aria-describedby={falta ? 'po-falta' : undefined} onClick={() => onEvaluar(actual())} aria-busy={evaluando}>
             {evaluando ? <><span className="f2t-dot on" style={{ background: 'currentColor' }} /> Evaluando la oferta…</> : <><I2.sparkle width={15} height={15} /> {vig ? 'Evaluar de nuevo' : 'Evaluar oferta'}</>}
           </button>
-          {o.precioUsd ? <span style={{ fontSize: 13, color: 'var(--text-dim)' }}>{usd(o.precioUsd)}{o.formaDePago ? ` · ${o.formaDePago}` : ''}</span> : null}
+          {falta ? <span id="po-falta" style={{ fontSize: 13, color: 'var(--text-dim)' }}>{falta}</span> : o.precioUsd ? <span style={{ fontSize: 13, color: 'var(--text-dim)' }}>{usd(o.precioUsd)}{o.formaDePago ? ` · ${o.formaDePago}` : ''}</span> : null}
         </div>
       )}
       {evaluando && !vig && (

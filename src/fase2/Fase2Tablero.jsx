@@ -690,8 +690,15 @@ export default function Fase2Tablero({ onOpenProject }) {
   const editarMapa = (k, texto) => {
     const pid = actual.id
     const antes = trabajo.editado[k] || null
-    cambiarTrabajo(pid, (t) => ({ editado: { ...t.editado, [k]: { texto, by: myId || null, at: new Date().toISOString() } } }))
-    toast('Guardado', () => cambiarTrabajo(pid, (t) => { const e = { ...t.editado }; if (antes) e[k] = antes; else delete e[k]; return { editado: e } }))
+    // Guardar vacío saca la corrección y vuelve a lo que armó la IA.
+    if (!texto && !antes) return
+    cambiarTrabajo(pid, (t) => {
+      const e = { ...t.editado }
+      if (texto) e[k] = { texto, by: myId || null, at: new Date().toISOString() }
+      else delete e[k]
+      return { editado: e }
+    })
+    toast(texto ? 'Guardado' : 'Borrado', () => cambiarTrabajo(pid, (t) => { const e = { ...t.editado }; if (antes) e[k] = antes; else delete e[k]; return { editado: e } }))
   }
   const decidir = (q, estado, respuesta = '') => {
     const pid = actual.id
