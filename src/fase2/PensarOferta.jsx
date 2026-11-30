@@ -31,14 +31,18 @@ export const CSS_OFERTA = `
 .po-blk.c{margin-top:10px;background:transparent;box-shadow:none;border:1.5px dashed var(--border)}
 .po-blk.dudoso{box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--orange) 55%,transparent)}
 .po-blk.c.dudoso{box-shadow:none;border-color:color-mix(in srgb,var(--orange) 60%,transparent)}
-.po-blk .po-hd{display:flex;align-items:center;gap:8px;font-family:'JetBrains Mono',monospace;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--text-faint)}
-.po-blk .po-hd .tag{margin-left:auto;font-family:Inter,sans-serif;letter-spacing:0;text-transform:none;font-size:11px;font-weight:600;color:color-mix(in srgb,var(--orange) 85%,var(--text));padding:2px 8px;border-radius:999px;background:color-mix(in srgb,var(--orange) 13%,transparent)}
+.po-hd{display:flex;align-items:center;gap:8px;font-family:'JetBrains Mono',monospace;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--text-faint)}
+.po-hd .tag{margin-left:auto;white-space:nowrap;font-family:Inter,sans-serif;letter-spacing:0;text-transform:none;font-size:11px;font-weight:600;color:color-mix(in srgb,var(--orange) 85%,var(--text));padding:2px 8px;border-radius:999px;background:color-mix(in srgb,var(--orange) 13%,transparent)}
 .po-blk p.tx{margin:0;font-size:14.5px;line-height:1.45;color:var(--text)}
 .po-blk p.tx.vacio{color:var(--text-faint)}
 .po-blk .po-cita{margin-top:2px}
-.po-ed{position:absolute;top:9px;right:9px;opacity:0;transition:opacity .2s}
-.po-blk:hover .po-ed,.po-deseo:hover .po-ed,.po-ed:focus-visible{opacity:1}
-.po-blk .po-hd .tag + .po-ed{position:static;opacity:1}
+.po-ed{position:absolute;top:9px;right:9px;display:grid;place-items:center;opacity:0;transition:opacity .2s;pointer-events:none}
+.po-blk:hover .po-ed,.po-deseo:hover .po-ed,.po-hit:focus-visible ~ * .po-ed{opacity:1}
+.po-hit{position:absolute;inset:0;z-index:1;width:100%;border:0;border-radius:inherit;background:transparent;cursor:text;transition:background .2s}
+.po-hit:hover{background:color-mix(in srgb,var(--text) 4%,transparent)}
+.po-hit:focus-visible{outline:2px solid var(--t);outline-offset:2px}
+.po-cad span.e.toca{position:relative;z-index:2;cursor:text}
+.po-hd .tag + .po-ed{position:static;opacity:1}
 @media (hover:none){.po-ed{opacity:1}}
 .po-edit{display:grid;gap:8px}
 .po-in{width:100%;border:0;border-radius:12px;background:var(--bg-elevated);box-shadow:inset 0 0 0 1px var(--border);padding:10px 12px;font:inherit;font-size:14px;line-height:1.5;color:var(--text);outline:none;resize:vertical;transition:box-shadow .2s}
@@ -121,7 +125,7 @@ const CERTEZA = { alto: 'Lo dijo él', medio: 'Se deduce de lo que dijo', bajo: 
 const PALANCA = { resultado: 'Resultado soñado', probabilidad: 'Probabilidad', tiempo: 'Tiempo al resultado', esfuerzo: 'Esfuerzo que le pide' }
 const LISTO = { falta_info: 'Falta información', casi: 'Casi', lista: 'Lista para ofertar' }
 
-function Editable({ valor, onGuardar, puede, rows = 3, label, children }) {
+function Editable({ valor, onGuardar, puede, rows = 3, label, titulo, children }) {
   const [abierto, setAbierto] = useState(false)
   const [txt, setTxt] = useState(valor || '')
   const ref = useRef(null)
@@ -130,6 +134,7 @@ function Editable({ valor, onGuardar, puede, rows = 3, label, children }) {
   const guardar = () => { const t = txt.trim(); setAbierto(false); if (t && t !== (valor || '').trim()) onGuardar(t) }
   return (
     <div className="po-edit">
+      {titulo && <div className="po-hd">{titulo}</div>}
       <textarea ref={ref} className="po-in" rows={rows} value={txt} aria-label={label} onChange={(e) => setTxt(e.target.value)}
         onKeyDown={(e) => { if (e.key === 'Escape') setAbierto(false); if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); guardar() } }} />
       <div className="row">
@@ -140,9 +145,13 @@ function Editable({ valor, onGuardar, puede, rows = 3, label, children }) {
   )
 }
 
-const BotonEditar = ({ onClick, label }) => (onClick
-  ? <button type="button" className="f2t-x po-ed" onClick={onClick} aria-label={label}><I2.pencil width={14} height={14} /></button>
+/* El botón cubre la tarjeta y sólo existe mientras no se edita: un onClick en la tarjeta la
+   reabriría con el mismo clic de Cancelar o Guardar. */
+const TocarParaEditar = ({ onClick, label }) => (onClick
+  ? <button type="button" className="po-hit" onClick={onClick} aria-label={label} />
   : null)
+
+const Lapiz = ({ si }) => (si ? <span className="f2t-x po-ed" aria-hidden="true"><I2.pencil width={14} height={14} /></span> : null)
 
 /* ── Lo que de verdad quiere (el deseo de fondo) ── */
 
@@ -158,7 +167,7 @@ export function Deseo({ propuesta, trabajo, puede, onEditar }) {
             {d.cadena.map((c, i) => (
               <React.Fragment key={i}>
                 {i > 0 && <i aria-label="para qué">→</i>}
-                <span className="e" title={c.cita || 'Deducido'}>{c.texto}</span>
+                <span className={`e${puede ? ' toca' : ''}`} title={c.cita || 'Deducido'}>{c.texto}</span>
               </React.Fragment>
             ))}
           </div>
@@ -166,10 +175,13 @@ export function Deseo({ propuesta, trabajo, puede, onEditar }) {
         {d.cadena.length > 0 && <span className="po-para">¿Para qué, en el fondo?</span>}
         <Editable valor={d.fondo.texto} puede={puede} label="Deseo de fondo" rows={2} onGuardar={(t) => onEditar('fondo', t)}>
           {(abrir) => (
-            <div className="fondo">
-              <p>{d.fondo.texto || 'Todavía no sabemos qué quiere de fondo.'}</p>
-              <BotonEditar onClick={abrir} label="Corregir el deseo de fondo" />
-            </div>
+            <>
+              <TocarParaEditar onClick={abrir} label={d.fondo.texto ? 'Corregir el deseo de fondo' : 'Escribir el deseo de fondo'} />
+              <div className="fondo">
+                <p>{d.fondo.texto || 'Todavía no sabemos qué quiere de fondo.'}</p>
+                <Lapiz si={!!abrir} />
+              </div>
+            </>
           )}
         </Editable>
         {d.fondo.cita && <p className="po-cita">“{d.fondo.cita}”</p>}
@@ -185,11 +197,12 @@ function Bloque({ k, titulo, b, puede, onEditar, className = '' }) {
   const dudoso = b.estado !== 'ok'
   return (
     <div className={`po-blk ${className}${dudoso ? ' dudoso' : ''}`}>
-      <Editable valor={b.texto} puede={puede} label={titulo} onGuardar={(t) => onEditar(k, t)}>
+      <Editable valor={b.texto} puede={puede} label={titulo} titulo={titulo} onGuardar={(t) => onEditar(k, t)}>
         {(abrir) => (
           <>
-            <div className="po-hd">{titulo}{dudoso && <span className="tag">{b.estado === 'falta' ? 'Falta' : 'Falta confirmar'}</span>}<BotonEditar onClick={abrir} label={`Corregir ${titulo}`} /></div>
-            <p className={`tx${b.texto ? '' : ' vacio'}`}>{b.texto || 'Sin datos todavía.'}</p>
+            <TocarParaEditar onClick={abrir} label={`${b.texto ? 'Corregir' : 'Escribir'} ${titulo}`} />
+            <div className="po-hd">{titulo}{dudoso && <span className="tag">{b.estado === 'falta' ? 'Falta' : 'Falta confirmar'}</span>}<Lapiz si={!!abrir} /></div>
+            <p className={`tx${b.texto ? '' : ' vacio'}`}>{b.texto || (abrir ? 'Tocá para escribir' : 'Sin datos todavía.')}</p>
             {b.cita && <p className="po-cita">“{b.cita}”</p>}
           </>
         )}
