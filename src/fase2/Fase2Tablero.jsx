@@ -473,6 +473,12 @@ function Propuesta({ v, puede, puedeIA, onCargar, onArmar, onAbrir, onCopiar, su
           {puedeIA && <button type="button" className="f2t-sec" onClick={onArmar}>Probar de nuevo</button>}
         </div>
       )}
+      {!v.armando && !falla && !v.bajando.length && !v.desactualizada && v.sinMapa && (
+        <div className="f2t-warn">
+          <I2.sparkle width={15} height={15} /><span>Actualizala para ver qué quiere de fondo, dónde está y qué falta preguntarle.</span>
+          {puedeIA && <button type="button" className="f2t-sec" onClick={onArmar}>Actualizar</button>}
+        </div>
+      )}
       {!v.armando && !falla && !v.bajando.length && v.desactualizada && (
         <div className="f2t-warn">
           <I2.refresh width={15} height={15} /><span>Hay calls nuevas que esta propuesta todavía no tiene en cuenta.</span>

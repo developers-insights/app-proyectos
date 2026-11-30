@@ -838,7 +838,9 @@ export function vistaTablero(items, projectId, now = new Date()) {
   const t = Date.parse((propuesta && (propuesta.updatedAt || propuesta.pedidoAt)) || '')
   const armando = !!propuesta && propuesta.estado === 'armando' && !(Number.isFinite(t) && now.getTime() - t > MAX_ESPERA_CALL_MS)
   const trabada = !!propuesta && propuesta.estado === 'armando' && !armando
-  return { calls, notas, conTexto, bajando, propuesta, desactualizada, armando, trabada }
+  // Una propuesta armada antes del 2026-11-30 no trae el deseo, A/B/C ni las preguntas: hay que rehacerla.
+  const sinMapa = !!propuesta && propuesta.estado === 'lista' && !propuesta.deseo.fondo.texto && !propuesta.preguntas.length
+  return { calls, notas, conTexto, bajando, propuesta, desactualizada, armando, trabada, sinMapa }
 }
 
 /* ─────────────────────── Links de Fathom que ya tenemos ─────────────────────── */

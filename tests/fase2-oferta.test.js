@@ -4,6 +4,7 @@ import {
   normalizarPropuesta, normalizarTrabajo, mapaVisible, preguntasVisibles, guionProximaCall, guionComoTexto,
   listaParaOfertar, sumarVersion, evaluacionVigente, idsDePreguntas, propuestaDeIA, textoDelPM, textoParaEvaluar,
   normalizarEntrada,
+  vistaTablero,
 } from '../src/lib/fase2.js'
 
 const irowing = () => normalizarPropuesta({
@@ -113,4 +114,10 @@ test('el pedido para evaluar lleva el mapa, lo que falta y la oferta', () => {
   assert.match(s, /C · Estancado: Sigue con los mismos 20 chicos \(deducido\)/)
   assert.match(s, /\(alta\) Si esto sale bien/)
   assert.match(s, /USD 10\.000 · 3 cuotas/)
+})
+
+test('una propuesta de antes, sin deseo ni preguntas, pide actualizarse', () => {
+  const vieja = { id: 'propuesta-p1', projectId: 'p1', kind: 'propuesta', estado: 'lista', queVender: [{ titulo: 'Algo' }] }
+  assert.equal(vistaTablero([vieja], 'p1').sinMapa, true)
+  assert.equal(vistaTablero([{ ...irowing(), id: 'propuesta-p1', projectId: 'p1', kind: 'propuesta' }], 'p1').sinMapa, false)
 })
