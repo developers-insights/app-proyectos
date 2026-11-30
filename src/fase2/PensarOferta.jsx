@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { I2 } from '../ui/icons2.jsx'
 import {
   mapaVisible, preguntasVisibles, guionProximaCall, guionComoTexto, listaParaOfertar, evaluacionVigente, usd, MAX_OFERTA,
@@ -89,7 +89,19 @@ export const CSS_OFERTA = `
 .po-of textarea{min-height:150px;font-size:15px}
 .po-of .campos{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin-top:10px}
 .po-of label{display:grid;gap:5px;font-size:12px;color:var(--text-dim)}
-.po-of .pie{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px}
+.po-of .pie{position:relative;display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px}
+.po-of .f2t-go[aria-disabled="true"]{opacity:.5}
+.po-of .f2t-go[aria-expanded="true"]{opacity:.8}
+.po-porque{position:absolute;left:0;bottom:calc(100% + 12px);z-index:5;width:min(330px,100%);display:grid;grid-template-columns:34px 1fr;gap:4px 12px;padding:16px;border-radius:18px;background:var(--bg-elevated);border:1px solid var(--t-line);box-shadow:0 18px 44px rgba(0,0,0,.34);transform-origin:24px 100%;animation:po-sale .26s var(--e) both}
+.po-porque::after{content:'';position:absolute;left:34px;bottom:-7px;width:12px;height:12px;background:var(--bg-elevated);border-right:1px solid var(--t-line);border-bottom:1px solid var(--t-line);transform:rotate(45deg)}
+.po-porque .ic{grid-row:span 2;display:grid;place-items:center;width:34px;height:34px;border-radius:11px;color:var(--t);background:color-mix(in srgb,var(--t) 14%,transparent)}
+.po-porque b{align-self:center;font-size:15px;font-weight:700;line-height:1.3;letter-spacing:-.01em;color:var(--text)}
+.po-porque p{margin:0;font-size:13.5px;line-height:1.45;color:var(--text-dim)}
+.po-porque .avance{grid-column:1/-1;display:flex;align-items:center;gap:10px;margin-top:10px;font-size:12px;color:var(--text-dim);font-variant-numeric:tabular-nums}
+.po-porque .avance i{flex:1;height:6px;border-radius:3px;background:var(--border);overflow:hidden}
+.po-porque .avance i::after{content:'';display:block;width:var(--p);height:100%;border-radius:3px;background:var(--t)}
+.po-porque .ir{grid-column:1/-1;margin-top:10px;justify-content:center;height:38px}
+@keyframes po-sale{from{opacity:0;transform:translateY(8px) scale(.96)}to{opacity:1;transform:none}}
 .po-ev{margin-top:20px;padding:20px 22px;border-radius:20px;background:var(--card);box-shadow:inset 0 0 0 1px var(--border)}
 .po-ver{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .po-ver .v{font-family:'Bricolage Grotesque',Inter,sans-serif;font-size:26px;font-weight:800;letter-spacing:-.02em;line-height:1}
@@ -313,6 +325,41 @@ export function Preguntas({ propuesta, trabajo, puede, nombre, onDecidir, onCopi
 
 /* ── Mi oferta (la escribe el PM) y su evaluación ── */
 
+const MIN_OFERTA = 20
+
+function motivoBloqueo(largo, puedeIA) {
+  const faltan = MIN_OFERTA - largo
+  if (!largo) return { titulo: 'Todavía no escribiste la oferta', texto: 'Contá qué le vas a ofrecer y qué resultado le da.', ir: 'Escribirla' }
+  if (faltan > 0) return { titulo: 'La oferta está muy corta', texto: 'Sumá qué incluye y qué resultado le da al cliente.', ir: 'Seguir escribiendo', largo }
+  if (!puedeIA) return { titulo: 'No hay conexión con la IA', texto: 'Entrá con tu cuenta y volvé a probar.' }
+  return null
+}
+
+function PorQueNo({ motivo, onIr, onCerrar }) {
+  const ref = useRef(null)
+  useEffect(() => {
+    const afuera = (e) => { if (!ref.current?.parentElement?.contains(e.target)) onCerrar() }
+    const esc = (e) => { if (e.key === 'Escape') onCerrar() }
+    document.addEventListener('pointerdown', afuera)
+    document.addEventListener('keydown', esc)
+    return () => { document.removeEventListener('pointerdown', afuera); document.removeEventListener('keydown', esc) }
+  }, [onCerrar])
+  return (
+    <div ref={ref} id="po-porque" className="po-porque" role="alert">
+      <span className="ic" aria-hidden="true"><I2.pencil width={16} height={16} /></span>
+      <b>{motivo.titulo}</b>
+      <p>{motivo.texto}</p>
+      {motivo.largo != null && (
+        <div className="avance">
+          <i style={{ '--p': `${(motivo.largo / MIN_OFERTA) * 100}%` }} />
+          {MIN_OFERTA - motivo.largo === 1 ? 'Falta 1 letra' : `Faltan ${MIN_OFERTA - motivo.largo} letras`}
+        </div>
+      )}
+      {motivo.ir && <button type="button" className="f2t-go ir" onClick={onIr}>{motivo.ir}</button>}
+    </div>
+  )
+}
+
 function Evaluacion({ vig }) {
   const ev = vig.evaluacion
   return (
@@ -384,8 +431,17 @@ export function MiOferta({ propuesta, trabajo, calls, puede, puedeIA, evaluando,
     const a = actual()
     if (a.texto !== o.texto || a.precioUsd !== o.precioUsd || a.formaDePago !== o.formaDePago) onCambiar(a)
   }
-  const largo = texto.trim().length
-  const falta = !largo ? 'Escribí la oferta para evaluarla' : largo < 20 ? 'Contá un poco más para evaluarla' : !puedeIA ? 'Para evaluar hace falta estar sincronizado' : ''
+  const motivo = motivoBloqueo(texto.trim().length, puedeIA)
+  const [porQue, setPorQue] = useState(false)
+  const cerrarPorQue = useCallback(() => setPorQue(false), [])
+  const campo = useRef(null)
+  const irAEscribir = () => {
+    setPorQue(false)
+    const el = campo.current
+    el.focus({ preventScroll: true })
+    el.setSelectionRange(el.value.length, el.value.length)
+    el.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  }
   const lista = listaParaOfertar(propuesta, trabajo, calls)
   const m = mapaVisible(propuesta, trabajo)
   const vig = evaluacionVigente(trabajo, propuesta)
@@ -401,7 +457,7 @@ export function MiOferta({ propuesta, trabajo, calls, puede, puedeIA, evaluando,
       {recordar.length > 0 && (
         <ul className="po-recu" aria-label="Tené en cuenta">{recordar.map(([k, t]) => <li key={k} title={t}><b>{k}</b><span>{t}</span></li>)}</ul>
       )}
-      <textarea className="po-in" value={texto} maxLength={MAX_OFERTA} disabled={!puede} aria-label="Tu oferta"
+      <textarea ref={campo} className="po-in" value={texto} maxLength={MAX_OFERTA} disabled={!puede} aria-label="Tu oferta"
         placeholder="Qué le ofrecés, con tus palabras: qué incluye, qué resultado le da y por qué ahora"
         onChange={(e) => setTexto(e.target.value)} onBlur={guardar} />
       <div className="campos">
@@ -414,10 +470,13 @@ export function MiOferta({ propuesta, trabajo, calls, puede, puedeIA, evaluando,
       </div>
       {puede && (
         <div className="pie">
-          <button type="button" className="f2t-go" disabled={!!falta || evaluando} aria-describedby={falta ? 'po-falta' : undefined} onClick={() => onEvaluar(actual())} aria-busy={evaluando}>
+          {porQue && motivo && <PorQueNo motivo={motivo} onIr={irAEscribir} onCerrar={cerrarPorQue} />}
+          {/* Bloqueado va con aria-disabled: con disabled no llega el clic y no se puede explicar. */}
+          <button type="button" className="f2t-go" disabled={evaluando} aria-disabled={!!motivo} aria-expanded={motivo ? porQue : undefined} aria-controls={motivo && porQue ? 'po-porque' : undefined}
+            onClick={() => (motivo ? setPorQue((v) => !v) : onEvaluar(actual()))} aria-busy={evaluando}>
             {evaluando ? <><span className="f2t-dot on" style={{ background: 'currentColor' }} /> Evaluando la oferta…</> : <><I2.sparkle width={15} height={15} /> {vig ? 'Evaluar de nuevo' : 'Evaluar oferta'}</>}
           </button>
-          {falta ? <span id="po-falta" style={{ fontSize: 13, color: 'var(--text-dim)' }}>{falta}</span> : o.precioUsd ? <span style={{ fontSize: 13, color: 'var(--text-dim)' }}>{usd(o.precioUsd)}{o.formaDePago ? ` · ${o.formaDePago}` : ''}</span> : null}
+          {o.precioUsd ? <span style={{ fontSize: 13, color: 'var(--text-dim)' }}>{usd(o.precioUsd)}{o.formaDePago ? ` · ${o.formaDePago}` : ''}</span> : null}
         </div>
       )}
       {evaluando && !vig && (
