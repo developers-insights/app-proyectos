@@ -489,3 +489,12 @@ Pedido de Fede, Juan y Nacho: el número de proyectos tiene que ser el mismo en 
 ## Pendiente
 - Un proyecto nuevo en producción entra a la web en español hasta que se corre `scripts/portafolio-traducir.mjs` (la web y el portafolio caen al español mientras tanto). Falta un cron que lo corra solo.
 - No hay botón en la app para sacar un proyecto de la web: hoy es `data.portafolio.web = false` a mano.
+
+## 2026-11-30 · Fase 2: pensar la oferta (spec de Nacho + call de Fede)
+
+El tablero Fase 2 del menú mantiene su forma y suma, arriba de lo que ya había: lo que de verdad quiere el cliente (cadena del "¿para qué?" hasta el deseo de fondo, con certeza), A hoy → B adónde quiere llegar y C estancado (con citas o "falta confirmar"), lo que falta saber (preguntas con por qué, prioridad y La sé / Preguntarle / Descartar) con el guion de la próxima call para copiar, y abajo "Mi oferta": el PM la escribe, ve si está lista para ofertar y la IA la evalúa (veredicto, ¿le funcionaría?, mejoras, razones, ecuación de valor, precio contra valor, objeciones). Cada ítem de "Qué le podemos vender" muestra la transformación (`paraQue`), no el entregable.
+
+- La IA de `armar_propuesta` devuelve además `deseo`, `situacion` y `preguntas`; recibe lo que el PM ya sabe o corrigió y las preguntas previas (conservan su id con `idPrevio`, así marca solas las respondidas en una call nueva). El prompt ahora permite marketing y planes anuales (referencia USD 8.000-12.000/año con mantenimiento), como pidió Fede.
+- `evaluar_oferta` (nueva acción de `fase2`) contesta en la misma llamada; la pantalla guarda cada evaluación como versión.
+- Lo del PM (`decisiones`, `editado`, `oferta`, `versiones`) vive en la fila `tablero-<proyecto>`: la RPC de la propuesta resetea la fila al rehacerla y eso no lo puede pisar. Sin migración.
+- Tests: `tests/fase2-oferta.test.js`. Probado con la call real de iRowing contra la IA (sin escribir en la base) y la pantalla en modo local a 1440 y 390.

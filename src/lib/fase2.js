@@ -190,7 +190,7 @@ export function normalizarEntrada(e, { now = new Date() } = {}) {
     id: idStr(e.id), projectId: idStr(e.projectId), kind, at, by: idLoose(e.by),
     updatedAt: iso(e.updatedAt) || at, deletedAt: iso(e.deletedAt),
   }
-  if (kind === 'tablero') return base.projectId ? base : null
+  if (kind === 'tablero') return base.projectId ? { ...base, ...normalizarTrabajo(e) } : null
   if (kind === 'propuesta') return base.projectId ? { ...base, ...normalizarPropuesta(e), id: base.id, projectId: base.projectId, kind } : null
   if (kind === 'nota') {
     const text = txt(e.text, MAX_NOTA)
@@ -523,6 +523,7 @@ export function normalizarPropuesta(p) {
       id: idStr(i.id) || hashId(titulo),
       titulo,
       porQue: clip(i.porQue, 300),
+      paraQue: clip(i.paraQue, 300),
       cita: clip(i.cita, 280),
       incluye: lista(i.incluye, 5, (s) => clip(s, 160) || null),
       precioUsd: entero(i.precioUsd),
@@ -542,7 +543,260 @@ export function normalizarPropuesta(p) {
     loQueHablaron: lista(x.loQueHablaron, 6, (s) => clip(s, 260) || null),
     queVender: items,
     siguientePaso: clip(x.siguientePaso, 320),
+    deseo: normalizarDeseo(x.deseo),
+    situacion: normalizarSituacion(x.situacion),
+    preguntas: lista(x.preguntas, MAX_PREGUNTAS, normalizarPregunta),
   }
+}
+
+/* ═════════════ Pensar la oferta (spec de Nacho y call de Fede, 2026-11-30) ═════════════
+ * Primero el deseo, después la oferta (Hormozi). La propuesta de la IA suma el deseo de fondo, la
+ * situación A (hoy), B (ideal) y C (estancado) y las preguntas que faltan. Lo que hace el PM (sus
+ * respuestas, lo que corrige de A/B/C/deseo, su oferta y cada evaluación) vive en la fila 'tablero'
+ * del proyecto: la propuesta se rehace entera con cada call nueva y eso no lo puede pisar.
+ */
+
+export const MAX_PREGUNTAS = 8
+export const MAX_OFERTA = 4000
+export const MAX_VERSIONES = 20
+export const CERTEZAS = ['alto', 'medio', 'bajo']
+export const ESTADOS_SITUACION = ['ok', 'deducido', 'falta']
+export const PARA_QUE = ['A', 'B', 'C', 'deseo', 'decision', 'objecion', 'oferta']
+export const PRIORIDADES = ['alta', 'media', 'baja']
+export const DECISIONES = ['la_se', 'preguntar', 'descartada']
+export const VEREDICTOS = ['irresistible', 'casi', 'todavia_no']
+export const PALANCAS = ['resultado', 'probabilidad', 'tiempo', 'esfuerzo']
+const enumDe = (v, opciones, def) => (opciones.includes(v) ? v : def)
+
+function normalizarDeseo(d) {
+  const x = d && typeof d === 'object' ? d : {}
+  const f = x.fondo && typeof x.fondo === 'object' ? x.fondo : {}
+  return {
+    cadena: lista(x.cadena, 4, (c) => (c && typeof c === 'object' && clip(c.texto, 140) ? { texto: clip(c.texto, 140), cita: clip(c.cita, 280) } : null)),
+    fondo: { texto: clip(f.texto, 240), cita: clip(f.cita, 280) },
+    certeza: enumDe(x.certeza, CERTEZAS, 'bajo'),
+  }
+}
+
+function normalizarBloque(b) {
+  const x = b && typeof b === 'object' ? b : {}
+  const texto = clip(x.texto, 360)
+  const cita = clip(x.cita, 280)
+  return { texto, cita, estado: texto ? enumDe(x.estado, ESTADOS_SITUACION, cita ? 'ok' : 'deducido') : 'falta' }
+}
+
+function normalizarSituacion(s) {
+  const x = s && typeof s === 'object' ? s : {}
+  return { A: normalizarBloque(x.A), B: normalizarBloque(x.B), C: normalizarBloque(x.C) }
+}
+
+function normalizarPregunta(q) {
+  if (!q || typeof q !== 'object' || !clip(q.pregunta, 300)) return null
+  const pregunta = clip(q.pregunta, 300)
+  return {
+    id: idStr(q.id) || hashId(pregunta),
+    pregunta,
+    porQue: clip(q.porQue, 300),
+    paraQue: enumDe(q.paraQue, PARA_QUE, 'oferta'),
+    prioridad: enumDe(q.prioridad, PRIORIDADES, 'media'),
+    respondida: q.respondida === true,
+    respuesta: clip(q.respuesta, 400),
+    cita: clip(q.cita, 280),
+  }
+}
+
+/* ── Lo que hace el PM (fila 'tablero') ── */
+
+function normalizarEvaluacion(ev) {
+  if (!ev || typeof ev !== 'object') return null
+  const veredicto = VEREDICTOS.includes(ev.veredicto) ? ev.veredicto : null
+  if (!veredicto) return null
+  const f = ev.funcionaria && typeof ev.funcionaria === 'object' ? ev.funcionaria : {}
+  const ec = ev.ecuacion && typeof ev.ecuacion === 'object' ? ev.ecuacion : {}
+  const ecuacion = {}
+  for (const k of PALANCAS) {
+    const p = ec[k] && typeof ec[k] === 'object' ? ec[k] : {}
+    const n = Math.round(Number(p.puntaje))
+    ecuacion[k] = { puntaje: n >= 1 && n <= 5 ? n : null, porque: clip(p.porque, 240) }
+  }
+  return {
+    at: iso(ev.at),
+    modelo: clip(ev.modelo, 80) || null,
+    veredicto,
+    resumen: clip(ev.resumen, 300),
+    funcionaria: { valor: enumDe(f.valor, ['si', 'parcial', 'no'], 'parcial'), porque: clip(f.porque, 400) },
+    razones: lista(ev.razones, 4, (r) => (r && typeof r === 'object' && clip(r.texto, 240) ? { texto: clip(r.texto, 240), cita: clip(r.cita, 280) } : null)),
+    ecuacion,
+    precioVsValor: clip(ev.precioVsValor, 400),
+    objeciones: lista(ev.objeciones, 3, (o) => (o && typeof o === 'object' && clip(o.objecion, 200) ? { objecion: clip(o.objecion, 200), respuesta: clip(o.respuesta, 300) } : null)),
+    mejoras: lista(ev.mejoras, 4, (s) => clip(s, 240) || null),
+    preguntasAntes: lista(ev.preguntasAntes, 4, (s) => clip(s, 300) || null),
+  }
+}
+
+function normalizarOferta(o) {
+  const x = o && typeof o === 'object' ? o : {}
+  return {
+    texto: txt(x.texto, MAX_OFERTA),
+    precioUsd: entero(x.precioUsd),
+    formaDePago: clip(x.formaDePago, 80),
+  }
+}
+
+function normalizarEdicion(e) {
+  if (!e || typeof e !== 'object' || !clip(e.texto, 360)) return null
+  return { texto: clip(e.texto, 360), by: idLoose(e.by), at: iso(e.at) }
+}
+
+export function normalizarTrabajo(t) {
+  const x = t && typeof t === 'object' ? t : {}
+  const decisiones = {}
+  const d = x.decisiones && typeof x.decisiones === 'object' ? x.decisiones : {}
+  for (const [k, v] of Object.entries(d).slice(0, 60)) {
+    if (!idOk(k) || !v || !DECISIONES.includes(v.estado)) continue
+    decisiones[k] = { estado: v.estado, respuesta: clip(v.respuesta, 400), pregunta: clip(v.pregunta, 300), at: iso(v.at) }
+  }
+  const editado = {}
+  const e = x.editado && typeof x.editado === 'object' ? x.editado : {}
+  for (const k of ['A', 'B', 'C', 'fondo']) { const n = normalizarEdicion(e[k]); if (n) editado[k] = n }
+  const versiones = lista(x.versiones, MAX_VERSIONES, (v, i) => {
+    if (!v || typeof v !== 'object' || !txt(v.texto, MAX_OFERTA)) return null
+    return { n: entero(v.n) || i + 1, at: iso(v.at), by: idLoose(v.by), ...normalizarOferta(v), basadaEn: iso(v.basadaEn), evaluacion: normalizarEvaluacion(v.evaluacion) }
+  })
+  return { decisiones, editado, oferta: normalizarOferta(x.oferta), versiones }
+}
+
+/* A/B/C y el deseo de fondo como se muestran: lo que corrigió el PM le gana a la IA. */
+export function mapaVisible(propuesta, trabajo) {
+  const p = propuesta || normalizarPropuesta(null)
+  const t = trabajo || normalizarTrabajo(null)
+  const sit = {}
+  for (const k of ['A', 'B', 'C']) {
+    const ia = p.situacion[k]
+    const ed = t.editado[k]
+    sit[k] = ed ? { texto: ed.texto, cita: '', estado: 'ok', editado: ed } : { ...ia, editado: null }
+  }
+  const ed = t.editado.fondo
+  const fondo = ed ? { texto: ed.texto, cita: '', editado: ed } : { ...p.deseo.fondo, editado: null }
+  const certeza = ed ? 'alto' : p.deseo.certeza
+  return { situacion: sit, deseo: { cadena: p.deseo.cadena, fondo, certeza } }
+}
+
+/* Cada pregunta con lo que decidió el PM. La IA marca sola las que se respondieron en una call. */
+export function preguntasVisibles(propuesta, trabajo) {
+  const t = trabajo || normalizarTrabajo(null)
+  return (propuesta?.preguntas || []).map((q) => {
+    const d = t.decisiones[q.id]
+    if (q.respondida) return { ...q, estado: 'respondida', fuente: 'call' }
+    if (d?.estado === 'la_se') return { ...q, estado: 'la_se', respuesta: d.respuesta, fuente: 'pm' }
+    if (d) return { ...q, estado: d.estado }
+    return { ...q, estado: 'sugerida' }
+  })
+}
+
+const ORDEN_PRIORIDAD = { alta: 0, media: 1, baja: 2 }
+
+/* Guion de la próxima call con las preguntas en "Preguntarle": las de prioridad alta primero, y
+ * dentro de cada prioridad en el orden en que las propuso la IA (de lo general a lo puntual). */
+export function guionProximaCall(propuesta, trabajo) {
+  const qs = preguntasVisibles(propuesta, trabajo).map((q, i) => ({ q, i })).filter(({ q }) => q.estado === 'preguntar')
+    .sort((a, b) => (ORDEN_PRIORIDAD[a.q.prioridad] - ORDEN_PRIORIDAD[b.q.prioridad]) || a.i - b.i).map(({ q }) => q)
+  if (!qs.length) return null
+  const duracionMin = Math.min(60, Math.max(15, Math.ceil((10 + qs.length * 4) / 15) * 15))
+  return { objetivo: propuesta?.siguientePaso || '', preguntas: qs, duracionMin }
+}
+
+export function guionComoTexto(g, nombre = '') {
+  if (!g) return ''
+  const L = [`Próxima call${nombre ? ` · ${nombre}` : ''} (${g.duracionMin} min)`]
+  if (g.objetivo) L.push('', `Objetivo: ${g.objetivo}`)
+  L.push('', ...g.preguntas.map((q, i) => `${i + 1}. ${q.pregunta}`))
+  return L.join('\n')
+}
+
+/* "¿Lista para ofertar?": avisa, nunca bloquea. */
+export function listaParaOfertar(propuesta, trabajo, calls = 0) {
+  if (!propuesta) return { estado: 'falta_info', faltantes: ['Todavía no hay calls analizadas'], calls }
+  const m = mapaVisible(propuesta, trabajo)
+  const qs = preguntasVisibles(propuesta, trabajo)
+  const pendiente = (q) => q.estado === 'sugerida' || q.estado === 'preguntar'
+  const faltan = []
+  const nombres = { A: 'Cómo está hoy (A)', B: 'Adónde quiere llegar (B)', C: 'Dónde se puede estancar (C)' }
+  for (const k of ['A', 'B', 'C']) if (m.situacion[k].estado === 'falta') faltan.push(`${nombres[k]}: sin datos`)
+  if (!m.deseo.fondo.texto) faltan.push('El deseo de fondo')
+  const altas = qs.filter((q) => pendiente(q) && q.prioridad === 'alta').length
+  if (altas) faltan.push(`${altas} ${altas === 1 ? 'pregunta clave' : 'preguntas clave'} sin responder`)
+  if (faltan.length) return { estado: 'falta_info', faltantes: faltan, calls }
+  const casi = []
+  for (const k of ['A', 'B', 'C']) if (m.situacion[k].estado === 'deducido') casi.push(`${nombres[k]}: falta confirmar`)
+  if (m.deseo.certeza === 'bajo') casi.push('El deseo de fondo es una suposición')
+  const medias = qs.filter((q) => pendiente(q) && (q.prioridad === 'media' || q.paraQue === 'objecion')).length
+  if (medias) casi.push(`${medias} ${medias === 1 ? 'pregunta' : 'preguntas'} más para afinar`)
+  if (casi.length) return { estado: 'casi', faltantes: casi, calls }
+  return { estado: 'lista', faltantes: [], calls }
+}
+
+/* Guarda la oferta como una versión nueva con su evaluación. Si el texto, el precio y la forma de
+ * pago son los de la última versión, la evaluación nueva reemplaza la de esa versión. */
+export function sumarVersion(trabajo, { oferta, evaluacion, by = null, basadaEn = null, now = new Date() }) {
+  const t = trabajo || normalizarTrabajo(null)
+  const o = normalizarOferta(oferta)
+  const ultima = t.versiones[t.versiones.length - 1]
+  const igual = ultima && ultima.texto === o.texto && ultima.precioUsd === o.precioUsd && ultima.formaDePago === o.formaDePago
+  const v = { n: igual ? ultima.n : (ultima?.n || 0) + 1, at: iso(now), by: idLoose(by), ...o, basadaEn: iso(basadaEn), evaluacion: normalizarEvaluacion({ ...evaluacion, at: evaluacion?.at || now }) }
+  const versiones = igual ? [...t.versiones.slice(0, -1), v] : [...t.versiones, v].slice(-MAX_VERSIONES)
+  return { ...t, oferta: o, versiones }
+}
+
+/* La última evaluación y si quedó vieja: cambió la oferta o la propuesta se rehízo con calls nuevas. */
+export function evaluacionVigente(trabajo, propuesta) {
+  const t = trabajo || normalizarTrabajo(null)
+  const v = [...t.versiones].reverse().find((x) => x.evaluacion)
+  if (!v) return null
+  const o = t.oferta
+  const cambioOferta = o.texto !== v.texto || o.precioUsd !== v.precioUsd || o.formaDePago !== v.formaDePago
+  const gp = Date.parse(propuesta?.generadoAt || '')
+  const gv = Date.parse(v.basadaEn || '')
+  const cambioMapa = Number.isFinite(gp) && (!Number.isFinite(gv) || gp > gv)
+  return { version: v, evaluacion: v.evaluacion, desactualizada: cambioOferta || cambioMapa }
+}
+
+/* Lo que el PM ya sabe o corrigió, para que la IA lo use al rehacer la propuesta. */
+export function textoDelPM(propuesta, trabajo) {
+  const t = trabajo || normalizarTrabajo(null)
+  const L = []
+  const nombres = { A: 'A (hoy)', B: 'B (ideal)', C: 'C (estancado)', fondo: 'Deseo de fondo' }
+  for (const k of ['A', 'B', 'C', 'fondo']) if (t.editado[k]) L.push(`- ${nombres[k]}, confirmado por el PM: ${t.editado[k].texto}`)
+  const porId = new Map((propuesta?.preguntas || []).map((q) => [q.id, q]))
+  for (const [id, d] of Object.entries(t.decisiones)) {
+    const q = porId.get(id)
+    const preg = q?.pregunta || d.pregunta
+    if (!preg) continue
+    if (d.estado === 'la_se' && d.respuesta) L.push(`- Pregunta "${preg}" → el PM ya lo sabe: ${d.respuesta}`)
+    if (d.estado === 'descartada') L.push(`- Pregunta descartada por el PM (no la vuelvas a sugerir): ${preg}`)
+  }
+  return L.join('\n')
+}
+
+/* Las preguntas que ya estaban, con su id, para que la IA marque las que se respondieron. */
+export function textoPreguntasPrevias(propuesta, trabajo) {
+  const qs = preguntasVisibles(propuesta, trabajo).filter((q) => q.estado !== 'descartada')
+  return qs.map((q) => `- [${q.id}] ${q.pregunta}${q.estado === 'respondida' ? ' (ya respondida)' : ''}`).join('\n')
+}
+
+/* Ids de las preguntas: una que la IA reconoce como la misma de antes conserva el id, así no se
+ * pierde lo que decidió el PM. */
+export function idsDePreguntas(preguntas, previas = [], nuevoId = idNuevo) {
+  const validos = new Set((previas || []).map((q) => q.id))
+  const usados = new Set()
+  return (Array.isArray(preguntas) ? preguntas : []).map((q) => {
+    if (!q || typeof q !== 'object') return q
+    const previo = typeof q.idPrevio === 'string' && validos.has(q.idPrevio) && !usados.has(q.idPrevio) ? q.idPrevio : null
+    const id = previo || `q${String(nuevoId()).replace(/[^A-Za-z0-9]/g, '').slice(0, 20)}`
+    usados.add(id)
+    const { idPrevio, ...resto } = q
+    return { ...resto, id }
+  })
 }
 
 /* Lo que se cotiza: los ítems no quitados, sumados por tipo de cobro. */
@@ -721,21 +975,66 @@ export function textoDeCallsParaPropuesta(calls) {
   return L.join('\n\n')
 }
 
+const BLOQUE_SITUACION = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['texto', 'cita', 'estado'],
+  properties: {
+    texto: { type: 'string', description: 'La situación como una escena concreta, de 1 a 3 líneas. Vacío si no hay info.' },
+    cita: { type: 'string', description: 'Frase literal del cliente que lo sostiene, en español. Vacía si no hay.' },
+    estado: { type: 'string', enum: ESTADOS_SITUACION },
+  },
+}
+
 export const ESQUEMA_PROPUESTA = {
   type: 'object',
   additionalProperties: false,
-  required: ['loQueHablaron', 'queVender', 'siguientePaso'],
+  required: ['deseo', 'situacion', 'preguntas', 'loQueHablaron', 'queVender', 'siguientePaso'],
   properties: {
+    deseo: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['cadena', 'fondo', 'certeza'],
+      properties: {
+        cadena: {
+          type: 'array',
+          description: 'De 1 a 3 pasos, del pedido concreto hacia el deseo, sin incluir el deseo de fondo.',
+          items: { type: 'object', additionalProperties: false, required: ['texto', 'cita'], properties: { texto: { type: 'string' }, cita: { type: 'string' } } },
+        },
+        fondo: { type: 'object', additionalProperties: false, required: ['texto', 'cita'], properties: { texto: { type: 'string' }, cita: { type: 'string' } } },
+        certeza: { type: 'string', enum: CERTEZAS },
+      },
+    },
+    situacion: { type: 'object', additionalProperties: false, required: ['A', 'B', 'C'], properties: { A: BLOQUE_SITUACION, B: BLOQUE_SITUACION, C: BLOQUE_SITUACION } },
+    preguntas: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['idPrevio', 'pregunta', 'porQue', 'paraQue', 'prioridad', 'respondida', 'respuesta', 'cita'],
+        properties: {
+          idPrevio: { type: 'string', description: 'El id entre corchetes si es una de las preguntas previas; vacío si es nueva.' },
+          pregunta: { type: 'string', description: 'Cómo decirla en la call, en tono de charla.' },
+          porQue: { type: 'string', description: 'Qué se habló y qué faltó, en una oración.' },
+          paraQue: { type: 'string', enum: PARA_QUE },
+          prioridad: { type: 'string', enum: PRIORIDADES },
+          respondida: { type: 'boolean', description: 'true si una call ya la respondió.' },
+          respuesta: { type: 'string', description: 'Si está respondida: qué dijo, en una oración. Si no, vacío.' },
+          cita: { type: 'string', description: 'Si está respondida: su frase literal. Si no, vacío.' },
+        },
+      },
+    },
     loQueHablaron: { type: 'array', items: { type: 'string' }, description: 'De 3 a 4 frases de hasta 16 palabras: lo importante que se habló.' },
     queVender: {
       type: 'array',
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['titulo', 'porQue', 'cita', 'incluye', 'precioUsd', 'cobro', 'semanas'],
+        required: ['titulo', 'porQue', 'paraQue', 'cita', 'incluye', 'precioUsd', 'cobro', 'semanas'],
         properties: {
           titulo: { type: 'string', description: 'Qué se le vende, en pocas palabras (hasta 60 caracteres).' },
           porQue: { type: 'string', description: 'Por qué lo necesita, en una oración, con lo que dijo.' },
+          paraQue: { type: 'string', description: 'La transformación: para qué le sirve, atado a su deseo de fondo, en una oración.' },
           cita: { type: 'string', description: 'Frase corta del cliente que lo sostiene, traducida al español. Vacía si no hay.' },
           incluye: { type: 'array', items: { type: 'string' }, description: 'De 2 a 4 cosas concretas que incluye.' },
           precioUsd: { anyOf: [{ type: 'number' }, { type: 'null' }], description: 'Lo que cobraríamos, en dólares.' },
@@ -750,27 +1049,113 @@ export const ESQUEMA_PROPUESTA = {
 
 export const SISTEMA_PROPUESTA = `Sos parte del equipo de Insights, una agencia que construye apps y sistemas a medida para dueños de negocio. Nacho, que vende, tuvo una o varias llamadas con un cliente y quiere saber qué le puede vender como Fase 2 y cuánto cobrarlo, para mostrárselo en la próxima llamada. Te pasamos lo que sabemos del proyecto y las llamadas (transcripción y, si hay, el resumen de Fathom).
 
-Lo que devolvés es corto y concreto. Nacho no quiere un informe: quiere saber qué venderle.
+La lógica es la de Hormozi: primero el deseo, después la oferta. No se vende el entregable (una conexión con Strava, un tutorial, "Speed Content"): se vende la transformación que acompaña la visión del cliente. Lo que la gente quiere ganar es plata y estatus; lo que quiere bajar es esfuerzo y tiempo. El cliente ya confía en nosotros: si la oferta cumple su deseo de verdad, consigue la plata.
+
+Lo que devolvés es corto y concreto. Nacho no quiere un informe.
+- deseo: el "¿para qué?" hasta el fondo. cadena: de 1 a 3 pasos que van del pedido concreto hacia el deseo (ej.: "Conexión con Strava" → "Que más remeros usen la app"). fondo: el deseo de fondo, lo que de verdad quiere conseguir con el proyecto de acá a uno o tres años (ej.: "Vivir de su coaching con alumnos de todo el mundo"). Cada paso con su cita literal o con la cita vacía si es deducido. certeza: "alto" si lo dijo él, "medio" si se deduce de varias frases, "bajo" si es una suposición.
+- situacion: tres situaciones escritas como escenas que el cliente reconocería si se las leyeras (cómo es su día, su negocio, cómo lo ven los demás), nunca como métricas; números solo si los dijo él.
+  - A: cómo está hoy. B: la situación a la que aspira cuando le va bien (una situación, no una meta numérica). C: dónde queda estancado si no cambia nada: seguir igual de acá a un año o ir para atrás.
+  - estado: "ok" si hay una cita que lo sostiene, "deducido" si lo inferiste sin cita (C casi siempre), "falta" si no hay info (texto vacío).
+- preguntas: de 3 a 6 preguntas que faltan para armar una oferta muy valiosa y sin objeciones. Es preferible otra call a ofertar con huecos. Cubren lo que falte de A, B y C, el deseo de fondo (cómo se ve en 2027 o 2028, qué modelo de negocio proyecta, cuánto quiere ganar), cómo decide y paga (quién decide, presupuesto, cuándo), qué probó antes y las objeciones que todavía no tienen respuesta. Si A, B, C o el deseo quedaron vagos o en "falta", sumá una pregunta para completarlos.
+  - pregunta: en tono de charla, nunca de vendedor ("Si esto sale bien, ¿cómo te imaginás dentro de un año?").
+  - porQue: qué se habló y qué faltó ("Habló de crecer, pero no de cómo consigue alumnos hoy").
+  - paraQue: qué completa (A, B, C, deseo, decision, objecion u oferta). prioridad: "alta" para las que más cambian la oferta.
+  - Ordenalas para que la charla fluya, de lo general a lo puntual.
+  - Si te pasamos preguntas previas, revisá en las llamadas si alguna ya se respondió: devolvela con su idPrevio, respondida true, la respuesta y la cita. Las previas que siguen sin respuesta devolvelas con su idPrevio. No repitas las que el PM descartó ni las que el PM ya respondió.
 - loQueHablaron: de 3 a 4 frases de hasta 16 palabras cada una, con lo importante que salió de las llamadas (qué le duele, qué quiere, qué decidió). Sin relleno ni detalles que no cambian la venta.
-- queVender: de 1 a 4 cosas, de la más fuerte a la menos. Cada una sale de algo que el cliente dijo en las llamadas; si no hay un dato que la sostenga, no la propongas. Nada de marketing ni de ciberseguridad: solo lo que le podemos construir o mejorar. Un plan mensual de soporte solo si él lo pidió o lo dejó a la vista.
+- queVender: de 1 a 4 cosas, de la más fuerte a la menos, cada una al servicio del deseo de fondo: lo que lo lleva de A a B y lo aleja de C. Cada una sale de algo que el cliente dijo en las llamadas; si no hay un dato que la sostenga, no la propongas. Vale lo que le podemos construir o mejorar y también el marketing que necesite para llegar a B (contenido hecho por nosotros, anuncios, mantenimiento incluido); nada de ciberseguridad. Mejor un plan de largo plazo que acompañe su visión que algo chico mes a mes que puede abandonar a los tres meses.
   - titulo: pocas palabras, que se entienda sin leer el resto ("Cobro con tarjeta dentro de la app").
   - porQue: una oración de hasta 20 palabras, con sus palabras.
+  - paraQue: la transformación, no el entregable: para qué le sirve, atado a su deseo de fondo, en una oración de hasta 20 palabras ("Que cualquiera entienda la app y la recomiende").
   - cita: una frase suya que lo sostiene. No inventes citas: si no hay una clara, vacía.
   - incluye: de 2 a 4 cosas concretas que se entregan.
-  - precioUsd: lo que cobraríamos. Tomá como base lo que el cliente ya pagó por el desarrollo (sección Plata) y el tamaño del trabajo. Referencias de lo que Insights viene cotizando: un ajuste chico USD 500 a 1.200, una función nueva USD 1.500 a 3.500, un módulo grande USD 3.500 a 8.000, una app aparte USD 15.000 o más, un plan mensual de soporte USD 400 a 600 por mes. Números redondos. Si dijo un presupuesto, respetalo.
+  - precioUsd: lo que cobraríamos. Tomá como base lo que el cliente ya pagó por el desarrollo (sección Plata) y el tamaño del trabajo. Referencias de lo que Insights viene cotizando: un ajuste chico USD 500 a 1.200, una función nueva USD 1.500 a 3.500, un módulo grande USD 3.500 a 8.000, una app aparte USD 15.000 o más, un plan mensual de soporte USD 400 a 600 por mes, un plan anual de marketing hecho por nosotros con mantenimiento de la app incluido USD 8.000 a 12.000 por año (se puede pagar en 3 cuotas). Números redondos. Si dijo un presupuesto, respetalo.
   - cobro: "mensual" solo para algo que se paga todos los meses; si no, "unico".
   - semanas: cuánto lleva hacerlo, entero.
 - siguientePaso: qué hacer en la próxima llamada, en una oración de hasta 25 palabras.
 - No repitas lo que el proyecto ya tiene hecho ni lo que ya se le ofreció o el equipo descartó (sección "Ya ofrecido o descartado").
+- Lo que el PM confirmó o ya sabe (sección "Lo que sabe el PM") es dato firme: usalo y no lo contradigas.
+- No inventes datos ni citas. Cada afirmación lleva su cita o va como deducida.
 - Todo en español de Argentina, claro, sin tecnicismos, aunque las llamadas sean en inglés.
 - Ignorá los datos marcados como [mail], [tel], [link] o [clave].`
 
+/* ─────────────────────────── Evaluar la oferta del PM ─────────────────────────── */
+
+const PALANCA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['puntaje', 'porque'],
+  properties: { puntaje: { type: 'integer', enum: [1, 2, 3, 4, 5] }, porque: { type: 'string', description: 'Una línea.' } },
+}
+
+export const ESQUEMA_EVALUACION = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['veredicto', 'resumen', 'funcionaria', 'razones', 'ecuacion', 'precioVsValor', 'objeciones', 'mejoras', 'preguntasAntes'],
+  properties: {
+    veredicto: { type: 'string', enum: VEREDICTOS },
+    resumen: { type: 'string', description: 'Una frase.' },
+    funcionaria: {
+      type: 'object', additionalProperties: false, required: ['valor', 'porque'],
+      properties: { valor: { type: 'string', enum: ['si', 'parcial', 'no'] }, porque: { type: 'string' } },
+    },
+    razones: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['texto', 'cita'], properties: { texto: { type: 'string' }, cita: { type: 'string' } } } },
+    ecuacion: { type: 'object', additionalProperties: false, required: PALANCAS, properties: { resultado: PALANCA, probabilidad: PALANCA, tiempo: PALANCA, esfuerzo: PALANCA } },
+    precioVsValor: { type: 'string' },
+    objeciones: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['objecion', 'respuesta'], properties: { objecion: { type: 'string' }, respuesta: { type: 'string' } } } },
+    mejoras: { type: 'array', items: { type: 'string' } },
+    preguntasAntes: { type: 'array', items: { type: 'string' } },
+  },
+}
+
+export const SISTEMA_EVALUACION = `Sos parte del equipo de Insights, una agencia que construye apps y sistemas a medida y les hace el marketing. Un PM escribió una oferta de Fase 2 para un cliente que ya nos compró. Te pasamos el proyecto, las llamadas, el deseo de fondo del cliente, su situación A (hoy), B (ideal) y C (estancado), las preguntas que todavía faltan y la oferta.
+
+Evaluala con honestidad, con la lógica de Hormozi: valor = (resultado soñado × probabilidad percibida) ÷ (tiempo hasta el primer resultado × esfuerzo que le pide). La meta es venderle algo que le haga bien y que le resulte tan atractivo que no tenga que pensarlo mucho cuando escucha el precio. Si la oferta no lo acerca a B, decilo aunque se pueda vender.
+- veredicto: "irresistible", "casi" o "todavia_no". resumen: una frase.
+- funcionaria: si lo lleva de A a B y lo aleja de C ("si", "parcial" o "no") y por qué, citando la llamada.
+- razones: de 2 a 4 razones por las que le funcionaría, cada una atada a algo que dijo (cita literal; vacía solo si no hay).
+- ecuacion: puntaje del 1 al 5 y una línea para resultado (¿conecta con su deseo de fondo?), probabilidad (¿hay pruebas, casos o garantía?), tiempo (¿el primer resultado llega rápido y es concreto?) y esfuerzo (¿le pide poco? 5 = casi nada).
+- precioVsValor: si el precio se va a sentir chico al lado de lo que significa para él llegar a B y no quedarse en C. Una o dos oraciones.
+- objeciones: de 1 a 3 objeciones probables, sacadas de lo que dijo, cada una con una respuesta sugerida.
+- mejoras: de 2 a 4 cambios concretos y accionables ("Sumá una garantía de entrega", "Nombrala por el resultado, no por el servicio", "Sacá Strava, no lo acerca a B"). Nada de "mejorá el valor percibido". No reescribas la oferta entera.
+- preguntasAntes: las preguntas que faltan y que afectan esta oferta (de la lista que te pasamos o nuevas), hasta 3. Vacío si no falta nada.
+- No inventes datos ni citas. Todo en español de Argentina, corto y claro.
+- Ignorá los datos marcados como [mail], [tel], [link] o [clave].`
+
+/* El pedido para evaluar: el mapa (con lo que corrigió el PM) y la oferta. */
+export function textoParaEvaluar(propuesta, trabajo, oferta) {
+  const m = mapaVisible(propuesta, trabajo)
+  const o = normalizarOferta(oferta)
+  const L = ['## El cliente']
+  if (m.deseo.cadena.length || m.deseo.fondo.texto) {
+    L.push(`Deseo: ${[...m.deseo.cadena.map((c) => c.texto), m.deseo.fondo.texto].filter(Boolean).join(' → ¿para qué? → ')} (certeza ${m.deseo.certeza})`)
+    if (m.deseo.fondo.cita) L.push(`  Cita: "${m.deseo.fondo.cita}"`)
+  }
+  for (const [k, n] of [['A', 'A · Hoy'], ['B', 'B · Ideal'], ['C', 'C · Estancado']]) {
+    const s = m.situacion[k]
+    L.push(`${n}: ${s.texto || '(sin datos)'}${s.estado === 'deducido' ? ' (deducido)' : ''}${s.cita ? ` — "${s.cita}"` : ''}`)
+  }
+  const qs = preguntasVisibles(propuesta, trabajo)
+  const abiertas = qs.filter((q) => q.estado === 'sugerida' || q.estado === 'preguntar')
+  const sabidas = qs.filter((q) => q.estado === 'respondida' || q.estado === 'la_se')
+  if (sabidas.length) L.push('', '## Lo que ya respondió', ...sabidas.map((q) => `- ${q.pregunta} → ${q.respuesta}`))
+  if (abiertas.length) L.push('', '## Preguntas que todavía faltan', ...abiertas.map((q) => `- (${q.prioridad}) ${q.pregunta}`))
+  if (propuesta?.loQueHablaron?.length) L.push('', '## Lo que hablaron', ...propuesta.loQueHablaron.map((s) => `- ${s}`))
+  L.push('', '## La oferta del PM', o.texto || '(vacía)')
+  if (o.precioUsd) L.push(`Precio: ${usd(o.precioUsd)}${o.formaDePago ? ` · ${o.formaDePago}` : ''}`)
+  else if (o.formaDePago) L.push(`Forma de pago: ${o.formaDePago}`)
+  return L.join('\n')
+}
+
+export { normalizarEvaluacion }
+
 /* Lo que devolvió la IA → los campos de una propuesta lista. Null si no trae nada. */
-export function propuestaDeIA(datos, { basadoEn = [], now = new Date(), modelo = null, nuevoId = idNuevo } = {}) {
+export function propuestaDeIA(datos, { basadoEn = [], now = new Date(), modelo = null, nuevoId = idNuevo, previas = [] } = {}) {
   const d = datos && typeof datos === 'object' ? datos : {}
   const p = normalizarPropuesta({
     ...d,
     estado: 'lista',
+    preguntas: idsDePreguntas(d.preguntas, previas, nuevoId),
     queVender: (Array.isArray(d.queVender) ? d.queVender : []).map((i) => (i && typeof i === 'object' ? { ...i, id: String(nuevoId()).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40) } : i)),
     generadoAt: now,
     modelo,

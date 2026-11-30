@@ -9,6 +9,9 @@
 // POST {accion:"armar_propuesta", proyecto}         → tablero Fase 2 del menú: lo que hablaron, qué
 //   venderle y cuánto, con todas las calls del proyecto. 202 enseguida; queda en 'propuesta-<proyecto>'.
 // Una call de share de una cuenta de Fathom que no tenemos se lee del link público (reunionPublica).
+// POST {accion:"evaluar_oferta", proyecto, oferta:{texto, precioUsd, formaDePago}} → la IA evalúa la
+//   oferta que escribió el PM contra el deseo, A/B/C y las calls, y la devuelve: la guarda la pantalla
+//   como una versión en la fila 'tablero-<proyecto>', junto con lo demás que hace el PM.
 // POST {accion:"armar_plan", proyecto}              → Claude arma "Cómo llevarlo a Fase 2" con las
 //   notas y los análisis del proyecto; lo guarda en la fila 'plan-<proyecto>' (fase2_guardar_plan).
 //
@@ -30,7 +33,8 @@ import {
   resolverLink, mismaCall, limpiarTexto, textoDeReunion, normalizarEntrada, normalizarAnalisis, normalizarPlan,
   entradasParaPlan, ESQUEMA_CALL, ESQUEMA_PLAN, SISTEMA_CALL, SISTEMA_PLAN,
   datosDeShare, textoDeTranscripcionCopiada, textoDeCallsParaPropuesta, propuestaDeIA, ESQUEMA_PROPUESTA, SISTEMA_PROPUESTA,
-  MAX_ESPERA_CALL_MS,
+  MAX_ESPERA_CALL_MS, textoDelPM, textoPreguntasPrevias, textoParaEvaluar, normalizarEvaluacion, idTablero,
+  ESQUEMA_EVALUACION, SISTEMA_EVALUACION,
 } from '../../../src/lib/fase2.js'
 import { armarContexto, normalizeOpportunity, quedaAlRepensar, MODELO } from '../../../src/lib/oportunidades.js'
 
@@ -359,18 +363,24 @@ async function armarPropuesta(proyecto: string): Promise<Response> {
       const otras = entradas.filter((x) => x.kind === 'nota' || x.kind === 'plan')
       const contexto = await contextoDelProyecto(proyecto, otras)
       if (contexto == null) { await guardarPropuesta(proyecto, { estado: 'error', error: 'No encontré el proyecto.' }); return }
+      const trabajo = entradas.find((x) => x.kind === 'tablero') || null
+      const delPM = textoDelPM(previa, trabajo)
+      const previas = textoPreguntasPrevias(previa, trabajo)
       let r
       try {
         r = await pensar(
           SISTEMA_PROPUESTA, ESQUEMA_PROPUESTA,
-          `Este es el proyecto:\n\n${contexto}\n\n---\n\nEstas son las llamadas con el cliente:\n\n${textoDeCallsParaPropuesta(calls)}\n\nArmá la propuesta de Fase 2.`,
-          { maxTokens: 8000, timeoutMs: 240_000 },
+          `Este es el proyecto:\n\n${contexto}\n\n---\n\nEstas son las llamadas con el cliente:\n\n${textoDeCallsParaPropuesta(calls)}`
+            + (delPM ? `\n\n---\n\n## Lo que sabe el PM\n${delPM}` : '')
+            + (previas ? `\n\n---\n\n## Preguntas previas\n${previas}` : '')
+            + '\n\nArmá la propuesta de Fase 2.',
+          { maxTokens: 12000, timeoutMs: 280_000 },
         )
       } catch (err) {
         await guardarPropuesta(proyecto, { estado: 'error', error: errorIA(err).msg })
         return
       }
-      const p = propuestaDeIA(r.datos, { basadoEn: calls.map((c) => c.id), now: new Date(), modelo: r.modelo })
+      const p = propuestaDeIA(r.datos, { basadoEn: calls.map((c) => c.id), now: new Date(), modelo: r.modelo, previas: previa?.preguntas || [] })
       if (!p) { await guardarPropuesta(proyecto, { estado: 'error', error: 'La IA no encontró nada concreto para vender en estas calls.' }); return }
       await guardarPropuesta(proyecto, p)
     } catch (err) {
@@ -381,6 +391,36 @@ async function armarPropuesta(proyecto: string): Promise<Response> {
   if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(trabajo)
   else await trabajo
   return json({ ok: true, enCurso: true, propuesta: fila }, 202)
+}
+
+/* La oferta que escribió el PM, evaluada contra el mapa y las calls. Contesta en la misma llamada. */
+async function evaluarOferta(proyecto: string, oferta: Record<string, unknown>): Promise<Response> {
+  const texto = typeof oferta?.texto === 'string' ? oferta.texto.trim() : ''
+  if (texto.length < 20) return json({ error: 'Escribí la oferta antes de evaluarla.' }, 422)
+  const { data: filas, error } = await db.from('project_fase2').select('id, data').eq('project_id', proyecto).is('deleted_at', null).limit(300)
+  if (error) return json({ error: 'No pude leer la Fase 2.' }, 500)
+  const entradas = (filas ?? []).map((f) => normalizarEntrada({ ...f.data, id: f.id })).filter(Boolean) as Array<Record<string, any>>
+  const propuesta = entradas.find((x) => x.kind === 'propuesta' && x.estado === 'lista') || null
+  const trabajo = entradas.find((x) => x.id === idTablero(proyecto)) || null
+  const calls = entradas.filter((x) => x.kind === 'call' && x.texto && !x.deletedAt)
+  if (!calls.length) return json({ error: 'Cargá al menos una call antes de evaluar.' }, 422)
+  const contexto = await contextoDelProyecto(proyecto, entradas.filter((x) => x.kind === 'nota'))
+  if (contexto == null) return json({ error: 'No encontré el proyecto.' }, 404)
+  let r
+  try {
+    // Contesta en la misma llamada: tiene que terminar antes del corte de ~150 s de Supabase.
+    r = await pensar(
+      SISTEMA_EVALUACION, ESQUEMA_EVALUACION,
+      `Este es el proyecto:\n\n${contexto}\n\n---\n\nEstas son las llamadas con el cliente:\n\n${textoDeCallsParaPropuesta(calls).slice(0, 60000)}\n\n---\n\n${textoParaEvaluar(propuesta, trabajo, { ...oferta, texto })}\n\nEvaluá la oferta.`,
+      { maxTokens: 6000, timeoutMs: 120_000 },
+    )
+  } catch (err) {
+    const f = errorIA(err)
+    return json({ error: f.msg }, f.status)
+  }
+  const evaluacion = normalizarEvaluacion({ ...r.datos, at: new Date().toISOString(), modelo: r.modelo })
+  if (!evaluacion) return json({ error: 'La IA no pudo evaluar esta oferta. Probá de nuevo.' }, 502)
+  return json({ ok: true, evaluacion, basadaEn: propuesta?.generadoAt ?? null })
 }
 
 Deno.serve(async (req) => {
@@ -399,6 +439,7 @@ Deno.serve(async (req) => {
     }
     if (b.accion === 'armar_plan') return await armarPlan(proyecto)
     if (b.accion === 'armar_propuesta') return await armarPropuesta(proyecto)
+    if (b.accion === 'evaluar_oferta') return await evaluarOferta(proyecto, b.oferta && typeof b.oferta === 'object' ? b.oferta : {})
     return json({ error: 'Acción desconocida.' }, 400)
   } catch (e) {
     console.error('[fase2]', (e as Error).message)

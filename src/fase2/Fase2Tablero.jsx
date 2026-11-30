@@ -6,10 +6,12 @@ import { I2 } from '../ui/icons2.jsx'
 import ProyectoAvatar from '../ui/ProyectoAvatar.jsx'
 import { fmtDay } from '../lib/stores.js'
 import Notas, { CSS_NOTAS } from './Notas.jsx'
+import { Deseo, Situacion, Preguntas, MiOferta, CSS_OFERTA } from './PensarOferta.jsx'
 import { esSoloLectura } from '../lib/soloLectura.js'
 import {
   puedeVerFase2, puedeEditarFase2, nuevoTablero, proyectosDelTablero, idTablero, nuevaCall, marcarBorrada,
   vistaTablero, sugerenciasFathom, linksPegados, totalesPropuesta, propuestaComoTexto, usd, llamadaTrabada,
+  normalizarTrabajo, sumarVersion,
 } from '../lib/fase2.js'
 
 /*
@@ -388,6 +390,7 @@ function DetalleItem({ item, onClose, puede, onPrecio, onQuitar }) {
       {item && (
         <div className="f2t-dt" style={{ display: 'grid', gap: 18 }}>
           <div className="pr">{item.precioUsd ? usd(item.precioUsd) : 'Sin precio'}{item.cobro === 'mensual' && <span style={{ fontSize: 18, color: 'var(--text-dim)', marginLeft: 8 }}>por mes</span>}</div>
+          {item.paraQue && <p style={{ color: 'var(--text)', fontWeight: 600 }}>{item.paraQue}</p>}
           {item.porQue && <p>{item.porQue}</p>}
           {item.cita && <blockquote>{item.cita}</blockquote>}
           {item.incluye.length > 0 && <ul>{item.incluye.map((s, i) => <li key={i}><span>{s}</span></li>)}</ul>}
@@ -425,7 +428,7 @@ function Pensando({ texto }) {
   )
 }
 
-function Propuesta({ v, puede, puedeIA, onCargar, onArmar, onAbrir, onCopiar, sugeridas }) {
+function Propuesta({ v, puede, puedeIA, onCargar, onArmar, onAbrir, onCopiar, sugeridas, oferta }) {
   const p = v.propuesta
   if (!v.calls.length) {
     return (
@@ -476,13 +479,16 @@ function Propuesta({ v, puede, puedeIA, onCargar, onArmar, onAbrir, onCopiar, su
           {puedeIA && <button type="button" className="f2t-sec" onClick={onArmar}>Actualizar</button>}
         </div>
       )}
-      <p className="f2t-lbl">Qué le podemos vender <span className="n">{its.length}</span></p>
+      <Deseo propuesta={p} trabajo={oferta.trabajo} puede={puede} onEditar={oferta.onEditar} />
+      <Situacion propuesta={p} trabajo={oferta.trabajo} puede={puede} onEditar={oferta.onEditar} />
+      <Preguntas propuesta={p} trabajo={oferta.trabajo} puede={puede} nombre={oferta.nombre} onDecidir={oferta.onDecidir} onCopiar={oferta.onCopiarTexto} />
+      <p className="f2t-lbl po-sec">Qué le podemos vender <span className="n">{its.length}</span></p>
       <div className="f2t-sell">
         {its.map((i) => (
           <button key={i.id} type="button" className="f2t-row" onClick={() => onAbrir(i.id)} aria-haspopup="dialog">
             <b>{i.titulo}</b>
             <span className="p">{i.precioUsd ? usd(i.precioUsd) : '—'}{i.cobro === 'mensual' && <small>por mes</small>}</span>
-            {i.porQue && <span className="w">{i.porQue}</span>}
+            {(i.paraQue || i.porQue) && <span className="w">{i.paraQue || i.porQue}</span>}
           </button>
         ))}
       </div>
@@ -501,7 +507,8 @@ function Propuesta({ v, puede, puedeIA, onCargar, onArmar, onAbrir, onCopiar, su
           </div>
         </div>
       )}
-      {p.siguientePaso && <div className="f2t-next"><b>Próxima llamada:</b> {p.siguientePaso}</div>}
+      <MiOferta propuesta={p} trabajo={oferta.trabajo} calls={v.conTexto.length} puede={puede} puedeIA={puedeIA} evaluando={oferta.evaluando}
+        onCambiar={oferta.onCambiar} onEvaluar={oferta.onEvaluar} onVolver={oferta.onVolver} />
       {p.loQueHablaron.length > 0 && (
         <div style={{ marginTop: 30 }}>
           <p className="f2t-lbl">Lo que hablaron</p>
@@ -668,6 +675,46 @@ export default function Fase2Tablero({ onOpenProject }) {
     toast(`${item.titulo} salió de la propuesta`, () => cambiarItem(item, (i) => ({ ...i, quitado: false })))
   }
 
+  /* ── Lo que hace el PM: vive en la fila del tablero ── */
+  const filaTablero = actual ? items.find((x) => x.id === idTablero(actual.id)) : null
+  const trabajo = useMemo(() => normalizarTrabajo(filaTablero), [filaTablero])
+  const [evaluando, setEvaluando] = useState(null)
+  const cambiarTrabajo = (pid, fn) => fase2Store.patch(idTablero(pid), (x) => ({ ...x, ...fn(normalizarTrabajo(x)) }))
+
+  const editarMapa = (k, texto) => {
+    const pid = actual.id
+    const antes = trabajo.editado[k] || null
+    cambiarTrabajo(pid, (t) => ({ editado: { ...t.editado, [k]: { texto, by: myId || null, at: new Date().toISOString() } } }))
+    toast('Guardado', () => cambiarTrabajo(pid, (t) => { const e = { ...t.editado }; if (antes) e[k] = antes; else delete e[k]; return { editado: e } }))
+  }
+  const decidir = (q, estado, respuesta = '') => {
+    const pid = actual.id
+    const antes = trabajo.decisiones[q.id] || null
+    const poner = (d) => cambiarTrabajo(pid, (t) => { const n = { ...t.decisiones }; if (d) n[q.id] = d; else delete n[q.id]; return { decisiones: n } })
+    poner(estado ? { estado, respuesta, pregunta: q.pregunta, at: new Date().toISOString() } : null)
+    if (estado === 'descartada') toast('Pregunta descartada', () => poner(antes))
+    if (estado === 'la_se') toast('Anotado. Se usa la próxima vez que se actualice la propuesta.', () => poner(antes))
+  }
+  const cambiarOferta = (o) => cambiarTrabajo(actual.id, () => ({ oferta: o }))
+  const evaluar = async (o) => {
+    const pid = actual.id
+    cambiarTrabajo(pid, () => ({ oferta: o }))
+    setEvaluando(pid)
+    const r = await llamarFase2(supabase, { accion: 'evaluar_oferta', proyecto: pid, oferta: o })
+    setEvaluando((x) => (x === pid ? null : x))
+    if (r.error) { toast(r.error); return }
+    cambiarTrabajo(pid, (t) => sumarVersion(t, { oferta: o, evaluacion: r.data.evaluacion, by: myId || null, basadaEn: r.data.basadaEn }))
+  }
+  const volverAVersion = (ver) => {
+    const pid = actual.id
+    const antes = trabajo.oferta
+    cambiarTrabajo(pid, () => ({ oferta: { texto: ver.texto, precioUsd: ver.precioUsd, formaDePago: ver.formaDePago } }))
+    toast(`Volviste a la versión ${ver.n}`, () => cambiarTrabajo(pid, () => ({ oferta: antes })))
+  }
+  const copiarTexto = async (texto) => {
+    try { await navigator.clipboard.writeText(texto); toast('Copiado') } catch { toast('No pude copiar. Probá de nuevo.') }
+  }
+
   const copiar = async () => {
     try { await navigator.clipboard.writeText(propuestaComoTexto(v.propuesta, actual?.name)); toast('Propuesta copiada') } catch { toast('No pude copiar. Probá de nuevo.') }
   }
@@ -721,7 +768,7 @@ export default function Fase2Tablero({ onOpenProject }) {
 
   return (
     <div className="f2t">
-      <style>{CSS + CSS_NOTAS}</style>
+      <style>{CSS + CSS_NOTAS + CSS_OFERTA}</style>
       <div className="f2t-in">
         <div className="f2t-top">
           <div>
@@ -784,7 +831,8 @@ export default function Fase2Tablero({ onOpenProject }) {
                       <h2 className="f2t-name f2t-d">{actual.name}</h2>
                       <Propuesta v={v} puede={puede} puedeIA={puedeIA} sugeridas={sugeridas.length}
                         onCargar={() => setCajon('fathom')} onArmar={() => armar(actual.id)} onCopiar={copiar}
-                        onAbrir={(itemId) => setCajon({ item: itemId })} />
+                        onAbrir={(itemId) => setCajon({ item: itemId })}
+                        oferta={{ trabajo, nombre: actual.name, evaluando: evaluando === actual.id, onEditar: editarMapa, onDecidir: decidir, onCopiarTexto: copiarTexto, onCambiar: cambiarOferta, onEvaluar: evaluar, onVolver: volverAVersion }} />
                     </div>
 
                     <aside className="f2t-side">
