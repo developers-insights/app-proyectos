@@ -5,6 +5,7 @@ import { useApp } from '../ui.jsx'
 import { I2 } from '../ui/icons2.jsx'
 import ProyectoAvatar from '../ui/ProyectoAvatar.jsx'
 import { fmtDay } from '../lib/stores.js'
+import Notas, { CSS_NOTAS } from './Notas.jsx'
 import { esSoloLectura } from '../lib/soloLectura.js'
 import {
   puedeVerFase2, puedeEditarFase2, nuevoTablero, proyectosDelTablero, idTablero, nuevaCall, marcarBorrada,
@@ -80,7 +81,7 @@ const CSS = `
 .f2t-name{font-size:clamp(34px,5vw,60px);font-weight:800;line-height:.98;margin:0 0 24px;overflow-wrap:anywhere}
 
 .f2t-go{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:42px;padding:0 18px;border-radius:13px;
-  font-size:13.5px;font-weight:650;color:#160d2b;background:var(--t);transition:transform .16s var(--e),filter .2s}
+  font-size:13.5px;font-weight:650;color:var(--accent-contrast);background:var(--t);transition:transform .16s var(--e),filter .2s}
 .f2t-go:hover{filter:brightness(1.08)}
 .f2t-go:active{transform:scale(.97)}
 .f2t-go:disabled{opacity:.5;cursor:default;transform:none;filter:none}
@@ -720,7 +721,7 @@ export default function Fase2Tablero({ onOpenProject }) {
 
   return (
     <div className="f2t">
-      <style>{CSS}</style>
+      <style>{CSS + CSS_NOTAS}</style>
       <div className="f2t-in">
         <div className="f2t-top">
           <div>
@@ -787,6 +788,9 @@ export default function Fase2Tablero({ onOpenProject }) {
                     </div>
 
                     <aside className="f2t-side">
+                      <Notas projectId={actual.id} notas={v.notas} puede={puede} store={fase2Store} myId={myId} toast={toast}
+                        autorDe={(uid) => (data.team || []).find((u) => u.id === uid)?.name || ''} />
+
                       {v.calls.length > 0 && <div className="f2t-box">
                         <p className="f2t-lbl">Calls de Fathom <span className="n">{v.calls.length || ''}</span></p>
                         {v.calls.length > 0 && (

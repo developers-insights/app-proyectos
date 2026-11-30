@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {
   nuevoTablero, proyectosDelTablero, normalizarEntradaStore, normalizarEntrada, marcarBorrada, normalizarPropuesta,
   totalesPropuesta, propuestaComoTexto, vistaTablero, sugerenciasFathom, linksPegados, datosDeShare,
-  textoDeTranscripcionCopiada, textoDeCallsParaPropuesta, propuestaDeIA, idPropuesta, vistaFase2, lineasFase2,
+  textoDeTranscripcionCopiada, textoDeCallsParaPropuesta, propuestaDeIA, idPropuesta, vistaFase2, lineasFase2, nuevaNota,
 } from '../src/lib/fase2.js'
 
 const now = new Date('2026-11-28T15:00:00Z')
@@ -15,6 +15,12 @@ test('el tablero guarda proyectos en orden y los saca con deletedAt', () => {
   assert.deepEqual(proyectosDelTablero([a, b]), ['p2', 'p1'])
   assert.deepEqual(proyectosDelTablero([marcarBorrada(a, now), b]), ['p2'])
   assert.equal(normalizarEntradaStore(a).kind, 'tablero')
+})
+
+test('el tablero muestra las notas del proyecto, la más nueva primero y sin las borradas', () => {
+  const nota = (id, projectId, hora) => nuevaNota({ projectId, text: id, now: new Date(`2026-11-28T${hora}:00:00Z`), nuevoId: () => id })
+  const items = [nota('vieja', 'p1', '09'), nota('nueva', 'p1', '11'), marcarBorrada(nota('borrada', 'p1', '12'), now), nota('ajena', 'p2', '13')]
+  assert.deepEqual(vistaTablero(items, 'p1', now).notas.map((n) => n.text), ['nueva', 'vieja'])
 })
 
 test('las filas nuevas no ensucian la sección Fase 2 del detalle', () => {

@@ -1,5 +1,11 @@
 # PROGRESS — app-proyectos
 
+## 2026-11-30 · Notas en el tablero Fase 2 (pedido de Nacho)
+- Caja `Notas` arriba en la columna derecha del proyecto elegido (`src/fase2/Notas.jsx`): anotar, editar tocando la nota y borrar, con Deshacer en editar y borrar. El borrador queda en `localStorage` (`f2t_nota_<proyecto>`).
+- Son las mismas filas `kind: nota` de la sección Fase 2 del detalle (se ven en los dos lados y la IA las lee al armar la propuesta). Sin migración.
+- De paso: el texto de los botones violetas del tablero se leía mal en tema claro (`.f2t-go` usa `--accent-contrast`).
+- Probado: `npm test` y `npm run build`, navegador en modo local (1440 oscuro, 375 claro); permiso de Nacho para insertar y editar ensayado en la base con rollback.
+
 ## 2026-11-28 · Tablero "Fase 2" en el menú: calls de Fathom → qué venderle y cuánto (pedido de Manuel y Nacho)
 - Nueva entrada del menú `Fase 2` (`route.view === 'fase2'`, `src/fase2/Fase2Tablero.jsx`), visible con el mismo criterio que la sección Fase 2 (`puedeVerFase2`: un rol developer no la ve). Arriba las tarjetas de los proyectos elegidos y la punteada "Sumar proyecto"; abajo el proyecto elegido: **qué le podemos vender (con precio), total, próxima llamada y lo que hablaron**. Nacho no usaba el análisis largo por call ("no me ayudó a aclarar lo que quería venderles"): quería cargar 2 o 3 calls y que salga la propuesta con cotización para mostrarla en la última llamada.
 - "Cargar Fathom" acepta varios links y sugiere los que ya están vinculados al proyecto (calls de la app, `fathom_calls` y links dentro de los datos del proyecto, `sugerenciasFathom`). Cuando terminan de bajarse, la propuesta se arma sola (`armar_propuesta`, 202 y segundo plano). Precio editable y "Sacar de la propuesta" en el cajón de cada ítem; "Copiar" deja el texto listo para pegar. Deshacer en sacar proyecto, quitar call, cambiar precio, sacar ítem y rehacer.

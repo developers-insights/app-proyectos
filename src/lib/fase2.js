@@ -576,6 +576,7 @@ export function vistaTablero(items, projectId, now = new Date()) {
   const mias = (items || []).map(normalizarEntradaStore).filter((e) => e.projectId === projectId && !e.deletedAt)
   const calls = mias.filter((e) => e.kind === 'call').sort((a, b) => String(a.at || '').localeCompare(String(b.at || '')))
   const propuesta = mias.find((e) => e.kind === 'propuesta') || null
+  const notas = mias.filter((e) => e.kind === 'nota' && e.text).sort(masNueva)
   const bajando = calls.filter((c) => (c.estado === 'bajando' || c.estado === 'analizando') && !c.texto && !llamadaTrabada(c, now))
   const conTexto = calls.filter((c) => !!c.texto)
   const desactualizada = !!propuesta && propuesta.estado === 'lista'
@@ -583,7 +584,7 @@ export function vistaTablero(items, projectId, now = new Date()) {
   const t = Date.parse((propuesta && (propuesta.updatedAt || propuesta.pedidoAt)) || '')
   const armando = !!propuesta && propuesta.estado === 'armando' && !(Number.isFinite(t) && now.getTime() - t > MAX_ESPERA_CALL_MS)
   const trabada = !!propuesta && propuesta.estado === 'armando' && !armando
-  return { calls, conTexto, bajando, propuesta, desactualizada, armando, trabada }
+  return { calls, notas, conTexto, bajando, propuesta, desactualizada, armando, trabada }
 }
 
 /* ─────────────────────── Links de Fathom que ya tenemos ─────────────────────── */
