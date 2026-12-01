@@ -10,7 +10,7 @@ import { Deseo, Situacion, Preguntas, MiOferta, CSS_OFERTA } from './PensarOfert
 import { esSoloLectura } from '../lib/soloLectura.js'
 import {
   puedeVerFase2, puedeEditarFase2, nuevoTablero, proyectosDelTablero, idTablero, nuevaCall, marcarBorrada,
-  vistaTablero, sugerenciasFathom, linksPegados, totalesPropuesta, propuestaComoTexto, usd, llamadaTrabada,
+  vistaTablero, sugerenciasFathom, linksPegados, totalesPropuesta, propuestaComoTexto, usd, llamadaTrabada, pasaElTecho, totalPasaElTecho, ANCLA_PRECIOS,
   normalizarTrabajo, sumarVersion,
 } from '../lib/fase2.js'
 
@@ -390,6 +390,16 @@ function DetalleItem({ item, onClose, puede, onPrecio, onQuitar }) {
       {item && (
         <div className="f2t-dt" style={{ display: 'grid', gap: 18 }}>
           <div className="pr">{item.precioUsd ? usd(item.precioUsd) : 'Sin precio'}{item.cobro === 'mensual' && <span style={{ fontSize: 18, color: 'var(--text-dim)', marginLeft: 8 }}>por mes</span>}</div>
+          {(item.precioDesdeUsd || item.precioPorQue) && (
+            <p style={{ fontSize: 13.5, color: 'var(--text-dim)', marginTop: -8 }}>
+              {item.precioDesdeUsd ? <>Entre {usd(item.precioDesdeUsd)} y {usd(item.precioHastaUsd)}{item.precioPorQue ? '. ' : ''}</> : null}{item.precioPorQue}
+            </p>
+          )}
+          {pasaElTecho(item) && (
+            <p role="note" style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: -8 }}>
+              Está por encima de {usd(ANCLA_PRECIOS.techoHabitualUsd)}, lo más alto que solemos cobrar una Fase 2. Revisá el alcance antes de mostrarlo.
+            </p>
+          )}
           {item.paraQue && <p style={{ color: 'var(--text)', fontWeight: 600 }}>{item.paraQue}</p>}
           {item.porQue && <p>{item.porQue}</p>}
           {item.cita && <blockquote>{item.cita}</blockquote>}
@@ -506,6 +516,7 @@ function Propuesta({ v, puede, puedeIA, onCargar, onArmar, onAbrir, onCopiar, su
               {t.unico > 0 ? usd(t.unico) : t.mensual > 0 ? <>{usd(t.mensual)}<small>por mes</small></> : '—'}
             </div>
             {t.unico > 0 && t.mensual > 0 && <div className="mes">+ {usd(t.mensual)} por mes</div>}
+            {totalPasaElTecho(t) && <div className="mes" role="note">Suma más de {usd(ANCLA_PRECIOS.techoHabitualUsd)}: elegí qué va primero.</div>}
           </div>
           <div className="f2t-acts">
             <button type="button" className="f2t-sec" onClick={onCopiar}><I2.copy width={14} height={14} /> Copiar</button>

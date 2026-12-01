@@ -150,3 +150,28 @@ test('propuestaDeIA arma una propuesta lista con ids propios', () => {
   assert.deepEqual(p.basadoEn, ['c1'])
   assert.equal(propuestaDeIA({ loQueHablaron: [], queVender: [] }), null)
 })
+
+test('ancla de precios: el prompt sale de la configuración y no parte de lo que el cliente ya pagó', async () => {
+  const { ANCLA_PRECIOS, textoAnclaPrecios, SISTEMA_PROPUESTA, ESQUEMA_PROPUESTA, pasaElTecho, normalizarPropuesta } = await import('../src/lib/fase2.js')
+  assert.equal(ANCLA_PRECIOS.ticketPromedioUsd, 7000)
+  assert.ok(SISTEMA_PROPUESTA.includes(textoAnclaPrecios()))
+  assert.ok(SISTEMA_PROPUESTA.includes('USD 7.000'))
+  assert.ok(!SISTEMA_PROPUESTA.includes('Tomá como base lo que el cliente ya pagó'))
+  assert.ok(textoAnclaPrecios({ ...ANCLA_PRECIOS, ticketPromedioUsd: 5000 }).includes('USD 5.000'))
+  const req = ESQUEMA_PROPUESTA.properties.queVender.items.required
+  for (const k of ['precioDesdeUsd', 'precioHastaUsd', 'precioPorQue']) assert.ok(req.includes(k))
+
+  const p = normalizarPropuesta({ queVender: [
+    { titulo: 'Cobro con tarjeta', precioUsd: 2500, precioDesdeUsd: 3500, precioHastaUsd: 1500, precioPorQue: 'Función nueva' },
+    { titulo: 'De antes', precioUsd: 18000 },
+    { titulo: 'Soporte', precioUsd: 20000, cobro: 'mensual' },
+  ] })
+  assert.deepEqual([p.queVender[0].precioDesdeUsd, p.queVender[0].precioHastaUsd], [1500, 3500])
+  assert.equal(p.queVender[1].precioDesdeUsd, null)
+  assert.equal(pasaElTecho(p.queVender[0]), false)
+  assert.equal(pasaElTecho(p.queVender[1]), true)
+  assert.equal(pasaElTecho(p.queVender[2]), false)
+  const { totalPasaElTecho } = await import('../src/lib/fase2.js')
+  assert.equal(totalPasaElTecho(totalesPropuesta(p)), true)
+  assert.equal(totalPasaElTecho({ unico: 15000, mensual: 900 }), false)
+})

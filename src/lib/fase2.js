@@ -514,6 +514,19 @@ export function proyectosDelTablero(items) {
 const entero = (v) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Math.round(Number(v)) : null)
 const hashId = (s) => `i${Math.abs([...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7)).toString(36)}`
 
+/* Piso y techo sólo si vienen los dos y en orden: una propuesta de antes del 01/12 no trae rango. */
+function rangoDePrecio(i) {
+  const desde = entero(i.precioDesdeUsd), hasta = entero(i.precioHastaUsd)
+  if (!desde || !hasta) return { precioDesdeUsd: null, precioHastaUsd: null }
+  return { precioDesdeUsd: Math.min(desde, hasta), precioHastaUsd: Math.max(desde, hasta) }
+}
+
+/* Un ítem de pago único, o el total, por encima del techo habitual se marca para que quien vende lo mire antes de mostrarlo. */
+export const pasaElTecho = (item, ancla = ANCLA_PRECIOS) =>
+  !!item && item.cobro !== 'mensual' && (item.precioUsd || 0) > ancla.techoHabitualUsd
+
+export const totalPasaElTecho = (totales, ancla = ANCLA_PRECIOS) => (totales?.unico || 0) > ancla.techoHabitualUsd
+
 export function normalizarPropuesta(p) {
   const x = p && typeof p === 'object' ? p : {}
   const items = lista(x.queVender, MAX_ITEMS_PROPUESTA, (i) => {
@@ -527,6 +540,8 @@ export function normalizarPropuesta(p) {
       cita: clip(i.cita, 280),
       incluye: lista(i.incluye, 5, (s) => clip(s, 160) || null),
       precioUsd: entero(i.precioUsd),
+      ...rangoDePrecio(i),
+      precioPorQue: clip(i.precioPorQue, 260),
       cobro: i.cobro === 'mensual' ? 'mensual' : 'unico',
       semanas: entero(i.semanas),
       editado: i.editado === true,
@@ -1032,14 +1047,17 @@ export const ESQUEMA_PROPUESTA = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['titulo', 'porQue', 'paraQue', 'cita', 'incluye', 'precioUsd', 'cobro', 'semanas'],
+        required: ['titulo', 'porQue', 'paraQue', 'cita', 'incluye', 'precioUsd', 'precioDesdeUsd', 'precioHastaUsd', 'precioPorQue', 'cobro', 'semanas'],
         properties: {
           titulo: { type: 'string', description: 'Qué se le vende, en pocas palabras (hasta 60 caracteres).' },
           porQue: { type: 'string', description: 'Por qué lo necesita, en una oración, con lo que dijo.' },
           paraQue: { type: 'string', description: 'La transformación: para qué le sirve, atado a su deseo de fondo, en una oración.' },
           cita: { type: 'string', description: 'Frase corta del cliente que lo sostiene, traducida al español. Vacía si no hay.' },
           incluye: { type: 'array', items: { type: 'string' }, description: 'De 2 a 4 cosas concretas que incluye.' },
-          precioUsd: { anyOf: [{ type: 'number' }, { type: 'null' }], description: 'Lo que cobraríamos, en dólares.' },
+          precioUsd: { anyOf: [{ type: 'number' }, { type: 'null' }], description: 'Lo que cobraríamos, en dólares: un valor entre el piso y el techo.' },
+          precioDesdeUsd: { anyOf: [{ type: 'number' }, { type: 'null' }], description: 'Piso: lo mínimo por lo que lo haríamos, con el alcance más acotado.' },
+          precioHastaUsd: { anyOf: [{ type: 'number' }, { type: 'null' }], description: 'Techo: con todo lo que incluye.' },
+          precioPorQue: { type: 'string', description: 'Por qué ese rango, en una oración: el alcance que lo justifica.' },
           cobro: { type: 'string', enum: ['unico', 'mensual'] },
           semanas: { anyOf: [{ type: 'number' }, { type: 'null' }], description: 'Cuántas semanas lleva hacerlo.' },
         },
@@ -1047,6 +1065,32 @@ export const ESQUEMA_PROPUESTA = {
     },
     siguientePaso: { type: 'string', description: 'Qué hacer en la próxima llamada con el cliente, en una oración.' },
   },
+}
+
+/* ─────────────────────────── Ancla de precios de la Fase 2 ───────────────────────────
+ * De acá sale todo número que el modelo usa para poner precio. Los valores los decide el equipo:
+ * se cambian en este objeto y se redespliega la función `fase2`. El 01/12 Nacho vio todas las
+ * propuestas arriba de USD 15.000: el prompt tomaba como base lo que el cliente ya había pagado.
+ */
+export const ANCLA_PRECIOS = {
+  ticketPromedioUsd: 7000,
+  techoHabitualUsd: 15000,
+  referencias: [
+    { que: 'un ajuste chico', desde: 500, hasta: 1200 },
+    { que: 'una función nueva', desde: 1500, hasta: 3500 },
+    { que: 'un módulo grande', desde: 3500, hasta: 8000 },
+    { que: 'un plan mensual de soporte', desde: 400, hasta: 600, por: 'mes' },
+    { que: 'un plan anual de marketing hecho por nosotros con mantenimiento de la app incluido', desde: 8000, hasta: 12000, por: 'año', nota: 'se puede pagar en 3 cuotas' },
+    { que: 'una app aparte', desde: 15000, hasta: null },
+  ],
+}
+
+const miles = (n) => Math.round(n).toLocaleString('es-AR')
+
+export function textoAnclaPrecios(a = ANCLA_PRECIOS) {
+  const refs = a.referencias.map((r) =>
+    `${r.que} USD ${miles(r.desde)}${r.hasta ? ` a ${miles(r.hasta)}` : ' o más'}${r.por ? ` por ${r.por}` : ''}${r.nota ? ` (${r.nota})` : ''}`).join(', ')
+  return `lo que cobraríamos. Es una Fase 2: una venta más a un cliente que ya nos pagó un desarrollo, no un proyecto nuevo. El ticket promedio de Insights por un proyecto completo es USD ${miles(a.ticketPromedioUsd)}, así que lo normal es que una Fase 2 quede por debajo de esa cifra o cerca. El precio sale del tamaño del trabajo, nunca de multiplicar lo que el cliente ya pagó: la sección Plata sirve para saber cuánto puede pagar, no para subir el número. Referencias de lo que Insights viene cotizando: ${refs}. precioDesdeUsd es el piso (lo mínimo por lo que lo haríamos, con el alcance más acotado), precioHastaUsd el techo (con todo lo de "incluye") y precioUsd el valor a proponer, entre los dos. precioPorQue: una oración de hasta 25 palabras con el alcance que justifica ese rango ("Es una función nueva sobre lo que ya existe: tres pantallas y una conexión"). Ningún ítem de pago único pasa de USD ${miles(a.techoHabitualUsd)} salvo que sea de verdad una app aparte o que el cliente haya dicho un presupuesto mayor, y en ese caso precioPorQue lo dice. La suma de los pagos únicos de todo lo que proponés tampoco pasa de USD ${miles(a.techoHabitualUsd)}: el total es lo primero que ve quien vende. Si se pasa, quedate con lo más fuerte, achicá el alcance o dejá el resto para una etapa siguiente; la primera tiene que ser fácil de aceptar. Números redondos. Si dijo un presupuesto, respetalo.`
 }
 
 export const SISTEMA_PROPUESTA = `Sos parte del equipo de Insights, una agencia que construye apps y sistemas a medida para dueños de negocio. Nacho, que vende, tuvo una o varias llamadas con un cliente y quiere saber qué le puede vender como Fase 2 y cuánto cobrarlo, para mostrárselo en la próxima llamada. Te pasamos lo que sabemos del proyecto y las llamadas (transcripción y, si hay, el resumen de Fathom).
@@ -1071,7 +1115,7 @@ Lo que devolvés es corto y concreto. Nacho no quiere un informe.
   - paraQue: la transformación, no el entregable: para qué le sirve, atado a su deseo de fondo, en una oración de hasta 20 palabras ("Que cualquiera entienda la app y la recomiende").
   - cita: una frase suya que lo sostiene. No inventes citas: si no hay una clara, vacía.
   - incluye: de 2 a 4 cosas concretas que se entregan.
-  - precioUsd: lo que cobraríamos. Tomá como base lo que el cliente ya pagó por el desarrollo (sección Plata) y el tamaño del trabajo. Referencias de lo que Insights viene cotizando: un ajuste chico USD 500 a 1.200, una función nueva USD 1.500 a 3.500, un módulo grande USD 3.500 a 8.000, una app aparte USD 15.000 o más, un plan mensual de soporte USD 400 a 600 por mes, un plan anual de marketing hecho por nosotros con mantenimiento de la app incluido USD 8.000 a 12.000 por año (se puede pagar en 3 cuotas). Números redondos. Si dijo un presupuesto, respetalo.
+  - precioUsd, precioDesdeUsd, precioHastaUsd y precioPorQue: ${textoAnclaPrecios()}
   - cobro: "mensual" solo para algo que se paga todos los meses; si no, "unico".
   - semanas: cuánto lleva hacerlo, entero.
 - siguientePaso: qué hacer en la próxima llamada, en una oración de hasta 25 palabras.
