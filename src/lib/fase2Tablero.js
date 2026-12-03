@@ -23,7 +23,7 @@ import { projectStage, stageMeta, isDevelopmentDone } from './stages.js'
 import { upsellState } from './journey.js'
 import { daysBetween, normalizeLifecycle } from './lifecycle.js'
 import { planBoardSummary, planPendingCliente } from '../plan/planModel.js'
-import { vistaFase2 } from './fase2.js'
+import { vistaFase2, motivoPerdidaLabel } from './fase2.js'
 
 export const GRUPOS = [
   { key: 'listo', label: 'Pueden recibir el upsell ya', colorVar: '--green' },
@@ -51,6 +51,50 @@ export const FASES = [
 
 export const etapaMeta = (k) => ETAPAS.find((e) => e.key === k) || ETAPAS[0]
 export const grupoMeta = (k) => GRUPOS.find((g) => g.key === k) || GRUPOS[0]
+
+/*
+ * Estado comercial (daily del 03/12, Fede: "ver un status de todos, todos los días"). Lo que marca la persona
+ * manda; si nadie marcó nada sale de lo que la app ya sabe (etapa del upsell y etapa del proyecto).
+ * `abierto` = todavía hay una venta que empujar: son los que se repasan cada día.
+ */
+export const COMERCIAL = [
+  { key: 'sin_hablar', label: 'Sin hablar', colorVar: '--text-dim', abierto: true },
+  { key: 'seguimiento', label: 'En seguimiento', colorVar: '--blue', abierto: true },
+  { key: 'propuesta', label: 'Propuesta enviada', colorVar: '--violet', abierto: true },
+  { key: 'esperando', label: 'Esperando entrega', colorVar: '--yellow', abierto: true },
+  { key: 'ganado', label: 'Ganado', colorVar: '--green', abierto: false },
+  { key: 'perdido', label: 'Perdido', colorVar: '--red', abierto: false },
+  { key: 'pausa', label: 'En pausa', colorVar: '--text-faint', abierto: false },
+]
+export const comercialMeta = (k) => COMERCIAL.find((e) => e.key === k) || COMERCIAL[0]
+
+/** Días sin contacto a partir de los cuales un cliente abierto se marca para repasar. */
+export const DIAS_REPASO = 14
+
+const DE_ETAPA = { sin_hablar: 'sin_hablar', indagando: 'seguimiento', plan_armado: 'seguimiento', presentada: 'propuesta', cerrada: 'ganado', perdida: 'perdido' }
+
+export function estadoComercial({ etapa, stage, seguimiento } = {}) {
+  if (seguimiento && seguimiento.estado) return { key: seguimiento.estado, manual: true }
+  if (stage === 'cancelado') return { key: 'perdido', manual: false }
+  if (stage === 'pausado') return { key: 'pausa', manual: false }
+  return { key: DE_ETAPA[etapa] || 'sin_hablar', manual: false }
+}
+
+/**
+ * El último contacto con el cliente: lo más reciente entre lo que anotó la persona, el último mensaje del
+ * grupo de WhatsApp y la última call cargada. `texto` es lo que se habló si alguien lo anotó.
+ */
+export function ultimoContacto({ seguimiento, grupo, ultimaCall, ahora = new Date() } = {}) {
+  const c = []
+  if (seguimiento && seguimiento.contactoAt) c.push({ at: `${seguimiento.contactoAt}T12:00:00`, fuente: 'anotado' })
+  if (grupo && grupo.at) c.push({ at: grupo.at, fuente: 'whatsapp' })
+  if (ultimaCall && ultimaCall.at) c.push({ at: ultimaCall.at, fuente: 'call' })
+  c.sort((a, b) => new Date(b.at) - new Date(a.at))
+  const texto = (seguimiento && seguimiento.hablado) || ''
+  if (!c.length) return { at: null, dias: null, fuente: null, texto }
+  const d = daysBetween(c[0].at, ahora)
+  return { at: c[0].at, dias: d == null ? null : Math.max(0, d), fuente: c[0].fuente, texto }
+}
 
 /** Regla vigente: ningún cliente más de 2 meses en la misma etapa. */
 export const DIAS_FRIO = 60
@@ -230,7 +274,7 @@ const masReciente = (...fechas) => fechas.filter(Boolean).sort().pop() || null
  *   entradas    → items del store project_fase2
  *   progresoDe  → (proyecto) => % de avance (la pantalla pasa projectProgress con su plan)
  */
-export function tableroFase2({ proyectos = [], clientes = [], entradas = [], progresoDe = () => 0, ahora = new Date() } = {}) {
+export function tableroFase2({ proyectos = [], clientes = [], entradas = [], progresoDe = () => 0, grupos = {}, ahora = new Date() } = {}) {
   const cliente = new Map((clientes || []).map((c) => [c.id, c]))
   const filas = []
   for (const p of proyectos || []) {
@@ -253,7 +297,38 @@ export function tableroFase2({ proyectos = [], clientes = [], entradas = [], pro
     const dias = ultimoMov ? daysBetween(ultimoMov, ahora) : null
     const abierta = grupo === 'listo' && etapa !== 'cerrada' && etapa !== 'perdida'
     const c = cliente.get(p.clientId) || null
+    const comercial = estadoComercial({ etapa, stage, seguimiento: v.seguimiento })
+    const seAbierto = comercialMeta(comercial.key).abierto
+    const grupoWa = (grupos && grupos[p.id]) || null
+    const contacto = ultimoContacto({ seguimiento: v.seguimiento, grupo: grupoWa, ultimaCall, ahora })
+    const vencido = !!v.proximo && !!v.proximo.fecha && v.proximo.fecha < hoyLocal(ahora)
+    const atencion = []
+    if (seAbierto) {
+      if (!v.proximo) atencion.push('sin_proximo')
+      else if (vencido) atencion.push('vencido')
+      if (contacto.dias == null || contacto.dias > DIAS_REPASO) atencion.push('sin_contacto')
+    }
+    const asignadasK = FASES.filter((x) => v.posibles[x.key] && v.posibles[x.key].valor === 'si').map((x) => x.key)
+    // Un cliente perdido no tiene plata abierta: sus propuestas abiertas cuentan como perdidas (totalesOportunidad).
+    const abiertaUsd = comercial.key === 'perdido' ? 0 : asignadasK.reduce((n, k) => {
+      const o = v.oportunidades[k]
+      return n + (o && o.estado === 'abierta' && o.monto > 0 ? o.monto : 0)
+    }, 0)
+    const paraVender = [['fase2', 'Fase 2'], ['fase3', 'Fase 3'], ['marketing', 'Marketing'], ['mantenimiento', 'Mantenimiento']]
+      .filter(([k]) => ofertas[k] && (ofertas[k].estado === 'si' || ofertas[k].estado === 'pronto')).map(([, n]) => n)
     filas.push({
+      comercial: comercial.key,
+      comercialManual: comercial.manual,
+      abierto: seAbierto,
+      contacto,
+      grupoWa: grupoWa ? { jid: grupoWa.jid || '', nombre: grupoWa.nombre || '' } : null,
+      atencion,
+      abiertaUsd,
+      paraVender: comercial.key === 'perdido' || comercial.key === 'pausa' ? [] : paraVender,
+      perdida: comercial.key === 'perdido'
+        ? { motivo: (v.seguimiento && v.seguimiento.motivo) || '', label: motivoPerdidaLabel(v.seguimiento && v.seguimiento.motivo) || (stage === 'cancelado' && !comercial.manual ? 'Proyecto cancelado' : ''), texto: (v.seguimiento && v.seguimiento.motivoTexto) || '' }
+        : null,
+      seguimiento: v.seguimiento,
       id: p.id,
       proyecto: p.name || 'Sin nombre',
       cliente: (c && (c.company || c.name)) || '',
@@ -277,11 +352,11 @@ export function tableroFase2({ proyectos = [], clientes = [], entradas = [], pro
       posibles: v.posibles,
       miOferta: v.oferta ? { necesita: v.oferta.necesita, vision: v.oferta.vision, oferta: v.oferta.oferta, beneficios: v.oferta.beneficios, updatedAt: v.oferta.updatedAt } : null,
       oportunidades: Object.fromEntries(Object.entries(v.oportunidades).map(([k, o]) => [k, { monto: o.monto, mes: o.mes, estado: o.estado }])),
-      asignadas: FASES.filter((x) => v.posibles[x.key] && v.posibles[x.key].valor === 'si').map((x) => x.key),
+      asignadas: asignadasK,
       sugeridas: FASES.filter((x) => ofertas[x.key] && ofertas[x.key].estado === 'si' && !ofertas[x.key].manual).map((x) => x.key),
       oferta: entrada ? { status: entrada.status, at: entrada.at, nota: entrada.note || '' } : null,
       queSigue: queSigue({ grupo, etapa, planDesactualizado: v.planDesactualizado }),
-      proximo: v.proximo ? { texto: v.proximo.text, fecha: v.proximo.fecha, quien: v.proximo.quien, vencido: !!v.proximo.fecha && v.proximo.fecha < hoyLocal(ahora) } : null,
+      proximo: v.proximo ? { texto: v.proximo.text, fecha: v.proximo.fecha, quien: v.proximo.quien, vencido } : null,
       ultimoMovimiento: ultimoMov,
       diasSinMovimiento: dias,
       frio: abierta && dias != null && dias > DIAS_FRIO,
@@ -300,6 +375,31 @@ export function tableroFase2({ proyectos = [], clientes = [], entradas = [], pro
     vencidos: filas.filter((f) => f.proximo && f.proximo.vencido).length,
   }
   return { filas, totales }
+}
+
+/**
+ * Repaso del día: primero los abiertos que más urgen (sin próximo paso o vencido, después los que llevan más
+ * días sin contacto, después la oportunidad más grande) y al final los que ya no tienen venta abierta.
+ */
+export function repasoDelDia(filas) {
+  const sinPaso = (f) => (f.atencion.includes('sin_proximo') || f.atencion.includes('vencido') ? 0 : 1)
+  const dias = (f) => (f.contacto.dias == null ? Infinity : f.contacto.dias)
+  return [...(filas || [])].sort((a, b) => (Number(b.abierto) - Number(a.abierto))
+    || (a.abierto ? (sinPaso(a) - sinPaso(b)) || (dias(b) === dias(a) ? 0 : dias(b) > dias(a) ? 1 : -1) || (b.abiertaUsd - a.abiertaUsd) : 0)
+    || a.proyecto.localeCompare(b.proyecto, 'es'))
+}
+
+/** Cuántos proyectos hay en cada estado comercial (para la dona), a cuántos se les puede vender algo y la plata abierta. */
+export function repartoComercial(filas) {
+  const lista = filas || []
+  const porEstado = COMERCIAL.map((e) => ({ ...e, n: lista.filter((f) => f.comercial === e.key).length }))
+  return {
+    total: lista.length,
+    porEstado,
+    paraVender: lista.filter((f) => f.paraVender.length > 0).length,
+    paraRepasar: lista.filter((f) => f.atencion.length > 0).length,
+    abiertaUsd: lista.reduce((n, f) => n + f.abiertaUsd, 0),
+  }
 }
 
 /**
@@ -350,7 +450,8 @@ export function totalesOportunidad(filas, { mes = 'todos' } = {}) {
       if (!o || !(o.monto > 0)) continue
       const m = o.mes || 'sin'
       if (mes !== 'todos' && m !== mes) continue
-      for (const t of [total, porFase[k]]) { t[o.estado] += o.monto; t.propuestas += 1 }
+      const est = f.comercial === 'perdido' && o.estado === 'abierta' ? 'perdida' : o.estado
+      for (const t of [total, porFase[k]]) { t[est] += o.monto; t.propuestas += 1 }
     }
   }
   return { ...total, porFase }
@@ -386,6 +487,7 @@ export const COLUMNAS_CSV = [
   'Proyecto', 'Cliente', 'Etapa del proyecto', 'Avance Fase 1 (%)', 'De qué depende', 'Puede entrar el upsell',
   'Se puede ofrecer', 'Fase 2', 'Fase 3', 'Plan de marketing', 'Etapa del upsell', 'Calls analizadas', 'Última call', 'Link de la última call', 'Plan de Fase 2',
   'Fases elegidas', 'Oportunidades (USD)', 'Oferta', 'Qué sigue', 'Próximo paso', 'Fecha del próximo paso', 'Responsable', 'Días sin movimiento',
+  'Estado comercial', 'Último contacto', 'Qué se habló', 'Por qué se perdió',
 ]
 const PUEDE = { ahora: 'Ahora', al_cerrar: 'Al cerrar la Fase 1', no: 'No aplica' }
 const OFERTA = { ofrecido: 'Ofrecida', acepta: 'Acepta', paga: 'Paga', no_quiere: 'No quiere' }
@@ -402,6 +504,8 @@ export function tableroACsv(filas) {
     f.oferta ? `${OFERTA[f.oferta.status] || f.oferta.status} ${fechaCorta(f.oferta.at)}`.trim() : '',
     f.queSigue, f.proximo ? f.proximo.texto : '', f.proximo ? f.proximo.fecha : '', f.proximo ? f.proximo.quien : '',
     f.diasSinMovimiento == null ? '' : f.diasSinMovimiento,
+    comercialMeta(f.comercial).label, fechaCorta(f.contacto.at), f.contacto.texto,
+    f.perdida ? [f.perdida.label, f.perdida.texto].filter(Boolean).join(': ') : '',
   ])
   return `﻿${[COLUMNAS_CSV, ...filasCsv].map((r) => r.map(celda).join(',')).join('\r\n')}\r\n`
 }
@@ -470,6 +574,7 @@ export function fichaProyecto({ project, plan = null, entradas = [], llamadas = 
     oferta: v.oferta,
     posibles: v.posibles,
     proximo: v.proximo,
+    seguimiento: v.seguimiento,
     desarrollo: {
       pct: Math.round(pct),
       tareas: { total: resumenPlan.total, hechas: resumenPlan.done, enCurso: resumenPlan.curso, bloqueadas: resumenPlan.bloqueada, pendientes: resumenPlan.pendiente },

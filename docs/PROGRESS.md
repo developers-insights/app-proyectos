@@ -1,5 +1,21 @@
 # PROGRESS — app-proyectos
 
+## 2026-12-03 · Fase 2: todos los proyectos con su estado comercial y repaso del día (pedido de Fede, daily del 03/12)
+- **Todos adentro**: el tablero muestra todos los proyectos de clientes sin sumarlos a mano (antes 10 de 29). Los que nadie ubicó van en "Sin asignar", a lo ancho arriba de las fases. Se fueron "Agregar proyecto" y "Sacar del tablero"; las filas  de  quedan porque guardan el trabajo de la oferta.
+- **Estado comercial** en la tarjeta (,  en ): Sin hablar, En seguimiento, Propuesta enviada, Esperando entrega, Ganado, Perdido, En pausa. Lo que marca la persona manda; si nadie marcó sale de la etapa del upsell y de la etapa del proyecto (). Se cambia desde el chip de la tarjeta o de la fila, optimista y con Deshacer.
+- **Último contacto y próximo paso** en la tarjeta. El contacto es lo más reciente entre lo anotado a mano, el último mensaje del grupo de WhatsApp () y la última call. Punto de color = para repasar: abierto sin próximo paso, con el paso vencido o con más de  (14) días sin contacto.
+- **Perdido pide el motivo** (lista corta + texto) y queda a la vista. La plata abierta de un perdido cuenta como perdida sin tocar la propuesta ().
+- **Repaso del día**: segunda vista de la misma pantalla (se recuerda en  ). Dona por estado (filtra al tocar la leyenda), a cuántos se les puede vender algo, plata abierta y una fila por proyecto ordenada por lo que más urge ().
+- **Chat del grupo** en la ficha: últimos 30 mensajes de  del grupo vinculado al proyecto, leídos con la sesión (RLS ), sin función ni clave nueva.
+- **Sin migración**: todo vive en una nota  por proyecto (). "Qué se habló" va en  y no en , para que la función  desplegada no la tome como nota común: no hace falta redesplegarla.
+- Probado: Unknown command: "test"
+
+
+Did you mean this?
+  npm test # Test a package
+To see a list of supported npm commands, run:
+  npm help (267) y ; navegador en modo local a 1440 y 375 (cambiar estado, perder con motivo, anotar contacto, Deshacer); el modelo corrido contra los datos reales (29 proyectos, 23 con grupo) y el insert de la nota ensayado en la base con rollback. Sin ver con sesión real: el chat del grupo y el último contacto por WhatsApp en la pantalla.
+
 ## 2026-11-30 · Notas en el tablero Fase 2 (pedido de Nacho)
 - Caja `Notas` arriba en la columna derecha del proyecto elegido (`src/fase2/Notas.jsx`): anotar, editar tocando la nota y borrar, con Deshacer en editar y borrar. El borrador queda en `localStorage` (`f2t_nota_<proyecto>`).
 - Son las mismas filas `kind: nota` de la sección Fase 2 del detalle (se ven en los dos lados y la IA las lee al armar la propuesta). Sin migración.

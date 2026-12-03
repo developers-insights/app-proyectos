@@ -33,6 +33,23 @@ export const MAX_ITEMS = 8
 export const OFERTAS_POSIBLES = ['fase2', 'fase3', 'marketing', 'mantenimiento']
 export const VALORES_POSIBLE = ['auto', 'si', 'no']
 export const ESTADOS_OPORTUNIDAD = ['abierta', 'ganada', 'perdida']
+/*
+ * El estado comercial del cliente (pedido de Fede, daily del 03/12): en qué está la venta del próximo paso,
+ * visible en la tarjeta. Vive en una nota `seguimiento` por proyecto; vacío = lo calcula la app.
+ * "Qué se habló" va en `hablado` y no en `text`: una versión vieja de la app o de la función fase2 leería
+ * un `text` como nota común y se lo pasaría a la IA.
+ */
+export const ESTADOS_COMERCIALES = ['sin_hablar', 'seguimiento', 'propuesta', 'esperando', 'ganado', 'perdido', 'pausa']
+export const MOTIVOS_PERDIDA = [
+  { key: 'precio', label: 'Le pareció caro' },
+  { key: 'sin_presupuesto', label: 'No tiene presupuesto' },
+  { key: 'momento', label: 'No es el momento' },
+  { key: 'valor', label: 'No le vio el valor' },
+  { key: 'otro_proveedor', label: 'Lo hace con otro' },
+  { key: 'no_responde', label: 'Dejó de responder' },
+  { key: 'otro', label: 'Otro motivo' },
+]
+export const motivoPerdidaLabel = (k) => (MOTIVOS_PERDIDA.find((m) => m.key === k) || {}).label || ''
 export const ESTADOS_IDEA = ['pensada', 'presentada', 'si', 'no']
 export const esNotaComun = (e) => !!e && e.kind === 'nota' && !e.tipo
 export const ESTADOS_CALL = ['pendiente', 'bajando', 'analizando', 'lista', 'error']
@@ -225,6 +242,18 @@ export function normalizarEntrada(e, { now = new Date() } = {}) {
     if (e.tipo === 'oferta') {
       const campos = { necesita: txt(e.necesita, 2000), vision: txt(e.vision, 2000), oferta: txt(e.oferta, 3000), beneficios: txt(e.beneficios, 2000) }
       return Object.values(campos).some(Boolean) ? { ...base, text: '', tipo: 'oferta', ...campos } : null
+    }
+    if (e.tipo === 'seguimiento') {
+      if (!base.projectId) return null
+      const dia = (v) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '')
+      const estado = ESTADOS_COMERCIALES.includes(e.estado) ? e.estado : ''
+      const perdido = estado === 'perdido'
+      return {
+        ...base, text: '', tipo: 'seguimiento', estado,
+        hablado: clip(e.hablado, 300), contactoAt: dia(e.contactoAt),
+        motivo: perdido && MOTIVOS_PERDIDA.some((m) => m.key === e.motivo) ? e.motivo : '',
+        motivoTexto: perdido ? clip(e.motivoTexto, 400) : '',
+      }
     }
     if (e.tipo === 'proximo') {
       const fecha = typeof e.fecha === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(e.fecha) ? e.fecha : ''
@@ -432,6 +461,17 @@ export function nuevoProximo({ projectId, texto = '', fecha = '', responsable = 
   return { id, projectId, kind: 'nota', tipo: 'proximo', text: clip(texto, 300), fecha, responsable: idLoose(responsable), quien: clip(quien, 80), at, by: idLoose(by), updatedAt: at, deletedAt: null }
 }
 
+export const idSeguimiento = (projectId) => `seguimiento-${projectId}`
+
+/** El seguimiento comercial del proyecto: uno solo. Estado, último contacto (día y qué se habló) y, si se perdió, por qué. */
+export function nuevoSeguimiento({ projectId, estado = '', hablado = '', contactoAt = '', motivo = '', motivoTexto = '', by = null, now = new Date() } = {}) {
+  const at = iso(now)
+  return {
+    id: idSeguimiento(projectId), projectId, kind: 'nota', tipo: 'seguimiento', text: '', estado, hablado: clip(hablado, 300), contactoAt,
+    motivo, motivoTexto: clip(motivoTexto, 400), at, by: idLoose(by), updatedAt: at, deletedAt: null,
+  }
+}
+
 export function marcarBorrada(e, now = new Date()) {
   const t = iso(now)
   return { ...e, deletedAt: t, updatedAt: t }
@@ -511,6 +551,7 @@ export function vistaFase2(items, projectId) {
   for (const e of mias) if (e.kind === 'nota' && e.tipo === 'posible' && !posibles[e.offer]) posibles[e.offer] = e
   const proximo = mias.filter((e) => e.kind === 'nota' && e.tipo === 'proximo').sort(masNueva)[0] || null
   const oferta = mias.filter((e) => e.kind === 'nota' && e.tipo === 'oferta').sort(masNueva)[0] || null
+  const seguimiento = mias.filter((e) => e.kind === 'nota' && e.tipo === 'seguimiento').sort(masNueva)[0] || null
   const oportunidades = {}
   for (const e of mias) if (e.kind === 'nota' && e.tipo === 'oportunidad' && !oportunidades[e.offer]) oportunidades[e.offer] = e
   const elegibles = entradasParaPlan(mias)
@@ -521,7 +562,7 @@ export function vistaFase2(items, projectId) {
       || (e.kind === 'call' && String(e.analisis.generadaAt || '') > String(plan.generadoAt || '')))
       || plan.basadoEn.some((id) => !ids.has(id))
   }
-  return { plan, entradas, ideas, posibles, proximo, oportunidades, oferta, elegibles: elegibles.length, planDesactualizado }
+  return { plan, entradas, ideas, posibles, proximo, oportunidades, oferta, seguimiento, elegibles: elegibles.length, planDesactualizado }
 }
 
 /* Las líneas que `armarContexto` agrega al pedido de oportunidades: el plan, las últimas calls ya

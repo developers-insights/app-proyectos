@@ -1,25 +1,25 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useApp } from '../ui.jsx'
 import { I2 } from '../ui/icons2.jsx'
 import { fmtDay } from '../lib/stores.js'
 import { projectProgress } from '../lib/progress.js'
-import { projectStage, stageMeta } from '../lib/stages.js'
+import { stageMeta } from '../lib/stages.js'
 import { esSoloLectura } from '../lib/soloLectura.js'
 import {
-  puedeVerFase2, puedeEditarFase2, nuevaIdea, nuevaPosible, marcarBorrada, nuevoProximo, nuevoTablero, proyectosDelTablero, idTablero, nuevaOportunidad, nuevaOferta, ESTADOS_OPORTUNIDAD, usd, MAX_NOTA,
+  puedeVerFase2, puedeEditarFase2, nuevaIdea, nuevaPosible, marcarBorrada, nuevoProximo, nuevaOportunidad, nuevaOferta, nuevoSeguimiento, idSeguimiento, ESTADOS_OPORTUNIDAD, usd, MAX_NOTA,
 } from '../lib/fase2.js'
 import {
-  tableroFase2, filtrarTablero, tableroACsv, fichaProyecto, columnasPorFase, moverDeFase, etapaMeta, totalesOportunidad, mesesDisponibles, ofertaComoTexto, rellenarOferta, FASES,
+  tableroFase2, filtrarTablero, tableroACsv, fichaProyecto, columnasPorFase, moverDeFase, totalesOportunidad, mesesDisponibles, ofertaComoTexto, rellenarOferta, repartoComercial, comercialMeta, FASES,
 } from '../lib/fase2Tablero.js'
+import { CSS_COMERCIAL, EstadoChip, LineaContacto, LineaProximo, Bandera, DialogoPerdido, SeguimientoFicha, ChatGrupo, RepasoDelDia, useGruposWa } from './Comercial.jsx'
 import { Fase2Section, llamarFase2 } from './Fase2.jsx'
 import ProyectoAvatar from '../ui/ProyectoAvatar.jsx'
 
 /*
- * Pantalla "Fase 2": todos los proyectos juntos, para contestar sin abrir 30 proyectos
- *   1) ¿De qué depende cada upsell? (qué falta de la Fase 1 y si ya puede entrar)
- *   2) ¿En qué está cada uno? (etapa, calls de Fathom, plan, qué se ofreció, qué sigue)
- * Sale de lo que la app ya guarda (spec §10). Sólo lectura: para cargar calls, notas o el
- * plan se abre el proyecto. Descarga lo que se ve en CSV (spec §11).
+ * Pantalla "Fase 2": TODOS los proyectos de clientes, sin sumarlos a mano (pedido de Fede, daily del 03/12:
+ * "ver un status de todos, todos los días"). Dos vistas de lo mismo: el tablero por fase y el repaso del día.
+ * Cada tarjeta dice en qué está la venta, cuándo fue el último contacto y cuál es el próximo paso.
+ * Las filas `tablero` de project_fase2 ya no deciden qué se ve: quedan porque guardan el trabajo de la oferta.
  */
 
 const CSS = `
@@ -161,13 +161,15 @@ const CSS = `
 .tb-add:hover:not(:disabled){filter:brightness(1.07)}
 .tb-add:active:not(:disabled){transform:scale(.97)}
 .tb-add:disabled{opacity:.5;cursor:default}
-.tb-board{display:grid;grid-template-columns:repeat(5,minmax(224px,1fr));gap:14px;align-items:start;overflow-x:auto;padding:2px 2px 14px;scrollbar-width:thin}
+.tb-board{display:grid;grid-template-columns:repeat(4,minmax(224px,1fr));gap:14px;align-items:start;overflow-x:auto;padding:2px 2px 14px;scrollbar-width:thin}
 .tb-col{--c:var(--text-dim);display:flex;flex-direction:column;gap:10px;min-width:0;padding:12px;border-radius:18px;background:color-mix(in srgb,var(--c) 5%,var(--card));
   box-shadow:inset 0 0 0 1px var(--border)}
 .tb-col>header{display:flex;align-items:center;gap:8px;min-width:0}
 .tb-col>header i{width:8px;height:8px;border-radius:50%;background:var(--c);flex:none}
 .tb-col>header h2{margin:0;font-size:12.5px;font-weight:700;letter-spacing:-.005em;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tb-col>header span{margin-left:auto;display:inline-grid;place-items:center;min-width:22px;height:20px;padding:0 6px;border-radius:999px;font-size:11px;color:var(--text);background:var(--bg-elevated);box-shadow:inset 0 0 0 1px var(--border)}
+.tb-wide{margin:0 0 14px}
+.tb-wide .tb-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(218px,1fr));align-items:start}
 .tb-hint{margin:-4px 0 0;font-size:11.5px;line-height:1.4;color:var(--text-faint)}
 .tb-list{display:flex;flex-direction:column;gap:9px;margin:0;padding:0;list-style:none}
 .tb-empty{margin:0;padding:14px 8px;border-radius:12px;border:1px dashed var(--border);text-align:center;font-size:12px;color:var(--text-faint)}
@@ -525,7 +527,7 @@ function OportunidadFila({ fase, o, puede, store, projectId, myId }) {
   )
 }
 
-function Ficha({ f, onBack, onOpenProject, onSacar }) {
+function Ficha({ f, onBack, onOpenProject, onEstado, onContacto, onMotivo }) {
   const { data, myId, plans, fase2Store, supabase } = useApp()
   const project = f.project
   const me = (data.team || []).find((u) => u.id === myId)
@@ -569,8 +571,8 @@ function Ficha({ f, onBack, onOpenProject, onSacar }) {
 
   return (
     <div className="tf">
-      <style>{CSS}</style>
-      <button type="button" className="tf-back" onClick={onBack}><I2.chevR width={12} height={12} /> Volver al tablero</button>
+      <style>{CSS}{CSS_COMERCIAL}</style>
+      <button type="button" className="tf-back" onClick={onBack}><I2.chevR width={12} height={12} /> Volver</button>
 
       <header className="tf-fh">
         <ProyectoAvatar project={project} texto={f.cliente || f.proyecto} className="tf-ini" />
@@ -579,9 +581,19 @@ function Ficha({ f, onBack, onOpenProject, onSacar }) {
           <p>{f.cliente ? `${f.proyecto} · ` : ''}{ficha.stageLabel} · {d.pct}% de avance{d.diasDesarrollo != null && d.diasDesarrollo >= 0 ? ` · ${d.diasDesarrollo} días de desarrollo` : ''}</p>
         </div>
         <button type="button" className="tf-dl" onClick={() => onOpenProject(project.id)}>Abrir el proyecto <I2.arrowRight width={13} height={13} /></button>
-        {puede && onSacar && <button type="button" className="tf-dl" onClick={() => { onSacar(f); onBack() }}>Sacar del tablero</button>}
         {puede && <button type="button" className="tb-add" onClick={() => document.getElementById(`cargar-${project.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}><I2.phone width={14} height={14} /> Cargar llamada</button>}
       </header>
+
+      <section className="tf-sec" aria-label="En qué está">
+        <h3>En qué está</h3>
+        <SeguimientoFicha f={f} puede={puede} onEstado={onEstado} onContacto={onContacto} onMotivo={onMotivo} />
+      </section>
+
+      <section className="tf-sec" aria-label="Próximo paso">
+        <h3>Próximo paso</h3>
+        <ProximoPaso proximo={ficha.proximo} puede={puede} store={fase2Store} projectId={project.id} myId={myId}
+          equipo={(data.team || []).filter((u) => u.name && u.status !== 'pending')} />
+      </section>
 
       <section className="tf-sec" aria-label="Oportunidad">
         <h3>Oportunidad</h3>
@@ -599,10 +611,9 @@ function Ficha({ f, onBack, onOpenProject, onSacar }) {
         <MiOferta oferta={ficha.oferta} f={f} puede={puede} store={fase2Store} projectId={project.id} myId={myId} supabase={supabase} />
       </section>
 
-      <section className="tf-sec" aria-label="Próximo paso">
-        <h3>Próximo paso</h3>
-        <ProximoPaso proximo={ficha.proximo} puede={puede} store={fase2Store} projectId={project.id} myId={myId}
-          equipo={(data.team || []).filter((u) => u.name && u.status !== 'pending')} />
+      <section className="tf-sec" aria-label="Grupo de WhatsApp">
+        <h3>Grupo de WhatsApp</h3>
+        <ChatGrupo supabase={supabase} grupo={f.grupoWa} />
       </section>
 
       <section className="tf-sec" aria-label="Últimas llamadas">
@@ -660,43 +671,7 @@ function Ficha({ f, onBack, onOpenProject, onSacar }) {
   )
 }
 
-function AgregarProyecto({ open, onClose, proyectos, clienteDe, onElegir }) {
-  const [q, setQ] = useState('')
-  useEffect(() => { if (!open) setQ('') }, [open])
-  useEffect(() => {
-    if (!open) return undefined
-    const k = (e) => { if (e.key === 'Escape') onClose() }
-    window.addEventListener('keydown', k)
-    return () => window.removeEventListener('keydown', k)
-  }, [open, onClose])
-  if (!open) return null
-  const t = q.trim().toLowerCase()
-  const lista = proyectos.filter((p) => !t || `${p.name} ${clienteDe(p)}`.toLowerCase().includes(t))
-  return (
-    <div className="tb-ov" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
-      <div className="tb-dlg" role="dialog" aria-modal="true" aria-label="Agregar un proyecto">
-        <h2>Agregar un proyecto</h2>
-        <input className="input" autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar proyecto o cliente" aria-label="Buscar proyecto o cliente" />
-        {lista.length === 0 ? <p className="tf-sub" style={{ margin: 0 }}>{proyectos.length === 0 ? 'Ya agregaste todos los proyectos.' : 'Ningún proyecto coincide.'}</p> : (
-          <ul>
-            {lista.map((p) => (
-              <li key={p.id}>
-                <button type="button" className="tb-pick" onClick={() => onElegir(p)}>
-                  <ProyectoAvatar project={p} texto={clienteDe(p) || p.name} className="tf-ini" />
-                  <span className="tb-tx"><b>{clienteDe(p) || p.name}</b><span>{clienteDe(p) ? p.name : ''}</span></span>
-                  <em>{stageMeta(projectStage(p)).label}</em>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-        <div className="tf-form"><div className="row"><button type="button" className="tf-ghost" onClick={onClose}>Cerrar</button></div></div>
-      </div>
-    </div>
-  )
-}
-
-function Tarjeta({ f, desde, puede, onAbrir }) {
+function Tarjeta({ f, desde, puede, onAbrir, onEstado }) {
   return (
     <article className="tb-card" draggable={puede}
       onDragStart={(e) => {
@@ -705,84 +680,107 @@ function Tarjeta({ f, desde, puede, onAbrir }) {
         e.currentTarget.classList.add('dragging')
       }}
       onDragEnd={(e) => e.currentTarget.classList.remove('dragging')}>
-      <button type="button" className="tb-open" onClick={() => onAbrir(f.id)} aria-label={`Ver la ficha de ${f.proyecto}`}>
-        <ProyectoAvatar project={f.project} texto={f.cliente || f.proyecto} className="tf-ini" />
-        <span className="tb-tx"><b>{f.cliente || f.proyecto}</b><span>{f.cliente ? f.proyecto : ''}</span></span>
-      </button>
-      <span className="tb-stage" style={{ '--c': `var(${stageMeta(f.stage).colorVar})` }}>
-        <i aria-hidden="true" />{f.stageLabel}{f.grupo === 'depende' ? ` · ${Math.round(f.pct)}%` : ''}
-      </span>
-      {f.grupo === 'depende' && <span className="tf-bar2" role="img" aria-label={`Avance ${f.pct}%`}><i style={{ width: `${Math.max(0, Math.min(100, f.pct))}%` }} /></span>}
+      <div className="cm-card-top">
+        <button type="button" className="tb-open" style={{ flex: 1 }} onClick={() => onAbrir(f.id)} aria-label={`Ver la ficha de ${f.proyecto}`}>
+          <ProyectoAvatar project={f.project} texto={f.cliente || f.proyecto} className="tf-ini" />
+          <span className="tb-tx"><b>{f.cliente || f.proyecto}</b><span>{f.cliente ? f.proyecto : ''}</span></span>
+        </button>
+        <Bandera f={f} />
+      </div>
+      <div className="cm-card-top">
+        <EstadoChip f={f} puede={puede} onEstado={onEstado} />
+        <span className="cm-stage">{f.stageLabel}{f.grupo === 'depende' ? ` ${Math.round(f.pct)}%` : ''}</span>
+      </div>
+      <LineaContacto f={f} />
+      <LineaProximo f={f} />
     </article>
   )
 }
 
+const leerVista = () => { try { return localStorage.getItem('f2_vista') === 'repaso' ? 'repaso' : 'tablero' } catch { return 'tablero' } }
+
 export default function TodosLosProyectos({ onOpenProject }) {
-  const { data, myId, plans, fase2Store } = useApp()
+  const { data, myId, plans, fase2Store, supabase } = useApp()
   const me = (data.team || []).find((u) => u.id === myId)
   const puedeVer = !me || puedeVerFase2(me)
   const puede = !!fase2Store && !esSoloLectura() && (!me || puedeEditarFase2(me))
 
   const [q, setQ] = useState('')
   const [sel, setSel] = useState(null)
-  const [eligiendo, setEligiendo] = useState(false)
+  const [vista, setVista] = useState(leerVista)
   const [aviso, setAviso] = useState(null)
   const [sobre, setSobre] = useState(null)
   const [mes, setMes] = useState('todos')
+  const [perdiendo, setPerdiendo] = useState(null)
   useEffect(() => {
     if (!aviso) return undefined
     const t = setTimeout(() => setAviso(null), 7000)
     return () => clearTimeout(t)
   }, [aviso])
+  useEffect(() => { try { localStorage.setItem('f2_vista', vista) } catch { /* sin storage */ } }, [vista])
 
   const items = fase2Store?.items || []
-  const ids = useMemo(() => proyectosDelTablero(items), [items])
-  const porId = useMemo(() => new Map((data.projects || []).map((p) => [p.id, p])), [data.projects])
-  const agregados = useMemo(() => ids.map((id) => porId.get(id)).filter((p) => p && !p.deletedAt && p.kind !== 'interno'), [ids, porId])
-  const clienteDe = useCallback((p) => {
-    const c = (data.clients || []).find((x) => x.id === p?.clientId)
-    return c ? (c.company || c.name || '') : ''
-  }, [data.clients])
-  const disponibles = useMemo(() => {
-    const ya = new Set(agregados.map((p) => p.id))
-    return (data.projects || []).filter((p) => p && !p.deletedAt && p.kind !== 'interno' && !ya.has(p.id))
-      .sort((a, b) => clienteDe(a).localeCompare(clienteDe(b), 'es') || String(a.name).localeCompare(String(b.name), 'es'))
-  }, [data.projects, agregados, clienteDe])
+  // El Deshacer corre con el render de cuando se hizo el cambio: lo que ya existe se mira en vivo, no en ese render.
+  const itemsVivos = useRef(items)
+  itemsVivos.current = items
+  const grupos = useGruposWa(supabase, puedeVer)
 
   const { filas } = useMemo(() => {
     const planPorId = new Map((plans || []).map((p) => [p.id, p]))
     return tableroFase2({
-      proyectos: agregados,
+      proyectos: data.projects || [],
       clientes: data.clients || [],
       entradas: items,
+      grupos,
       progresoDe: (p) => projectProgress(p, p.planId ? planPorId.get(p.planId) || null : null),
     })
-  }, [agregados, data.clients, items, plans])
+  }, [data.projects, data.clients, items, plans, grupos])
 
   const visibles = useMemo(() => filtrarTablero(filas, { q }), [filas, q])
   const columnas = useMemo(() => columnasPorFase(visibles, { mes }), [visibles, mes])
   const meses = useMemo(() => mesesDisponibles(filas), [filas])
   const totales = useMemo(() => totalesOportunidad(visibles, { mes }), [visibles, mes])
+  const paraRepasar = useMemo(() => repartoComercial(filas).paraRepasar, [filas])
 
   if (!puedeVer) {
     return <div className="tf"><style>{CSS}</style><div className="tf-empty">La Fase 2 la ve sólo el equipo autorizado.</div></div>
   }
 
   const elegida = sel ? filas.find((x) => x.id === sel) || null : null
-
   const cargando = !!fase2Store && fase2Store.ready === false && filas.length === 0
 
-  const agregar = (p) => {
-    setEligiendo(false)
-    const id = idTablero(p.id)
-    if (items.some((x) => x.id === id)) fase2Store.patch(id, (x) => ({ ...x, deletedAt: null, at: new Date().toISOString() }))
-    else fase2Store.create(nuevoTablero({ projectId: p.id, by: myId || null }))
+  /* ── Seguimiento comercial: una nota por proyecto, optimista y con Deshacer ── */
+  const guardarSeg = (projectId, campos) => {
+    const id = idSeguimiento(projectId)
+    if (itemsVivos.current.some((x) => x.id === id)) {
+      fase2Store.patch(id, (x) => ({ ...x, kind: 'nota', tipo: 'seguimiento', projectId, text: '', deletedAt: null, ...campos, updatedAt: new Date().toISOString(), by: myId || null }))
+    } else fase2Store.create(nuevoSeguimiento({ projectId, ...campos, by: myId || null }))
   }
-  const sacar = (f) => {
-    const id = idTablero(f.id)
-    fase2Store.patch(id, (x) => marcarBorrada(x))
-    setAviso({ texto: `${f.cliente || f.proyecto} salió del tablero`, deshacer: () => { fase2Store.patch(id, (x) => ({ ...x, deletedAt: null })); setAviso(null) } })
+  const avisar = (texto, deshacer) => setAviso({ texto, deshacer: deshacer ? () => { deshacer(); setAviso(null) } : null })
+  const nombre = (f) => f.cliente || f.proyecto
+
+  const aplicarEstado = (f, estado, motivo = '', motivoTexto = '') => {
+    if (!puede) return
+    const s = f.seguimiento
+    const antes = { estado: (s && s.estado) || '', motivo: (s && s.motivo) || '', motivoTexto: (s && s.motivoTexto) || '' }
+    guardarSeg(f.id, { estado, motivo, motivoTexto })
+    avisar(`${nombre(f)}: ${comercialMeta(estado).label.toLowerCase()}`, () => guardarSeg(f.id, antes))
   }
+  // Perder un cliente pide el motivo antes de guardar: es lo que después se repasa para entender en qué fallamos.
+  const cambiarEstado = (f, estado) => {
+    if (!puede) return
+    if (estado === 'perdido') { setPerdiendo(f); return }
+    aplicarEstado(f, estado)
+  }
+  const confirmarPerdido = (f, motivo, texto) => { setPerdiendo(null); aplicarEstado(f, 'perdido', motivo, texto) }
+  const cambiarContacto = (f, { contactoAt, hablado }) => {
+    if (!puede) return
+    const s = f.seguimiento
+    const antes = { contactoAt: (s && s.contactoAt) || '', hablado: (s && s.hablado) || '' }
+    guardarSeg(f.id, { contactoAt, hablado })
+    avisar('Contacto guardado', () => guardarSeg(f.id, antes))
+  }
+
   const alternar = (f, clave, entra) => {
     if (!puede) return
     const ex = f.posibles[clave]
@@ -791,10 +789,16 @@ export default function TodosLosProyectos({ onOpenProject }) {
     else if (entra) fase2Store.create(nuevaPosible({ projectId: f.id, offer: clave, valor, by: myId || null }))
   }
 
+  const titulo = (k) => (k === 'sinAsignar' ? 'Sin asignar' : (FASES.find((x) => x.key === k) || {}).label)
   const mover = (f, desde, hacia, copiar = false) => {
     const { quitar, poner } = moverDeFase(desde, hacia, { copiar })
+    if (!quitar && !poner) return
     if (quitar) alternar(f, quitar, false)
     if (poner) alternar(f, poner, true)
+    avisar(`${nombre(f)} pasó a ${titulo(hacia)}`, () => {
+      if (poner) alternar(f, poner, false)
+      if (quitar) alternar(f, quitar, true)
+    })
   }
 
   const soltar = (e, hacia) => {
@@ -806,36 +810,57 @@ export default function TodosLosProyectos({ onOpenProject }) {
     mover(f, dato.desde, hacia, e.altKey)
   }
 
-  const columna = (clave, titulo, color, hint, lista) => (
-    <section key={clave} className={`tb-col${sobre === clave ? ' over' : ''}`} style={{ '--c': `var(${color})` }} aria-label={titulo}
+  const columna = (clave, tit, color, hint, lista) => (
+    <section key={clave} className={`tb-col${clave === 'sinAsignar' ? ' tb-wide' : ''}${sobre === clave ? ' over' : ''}`} style={{ '--c': `var(${color})` }} aria-label={tit}
       onDragOver={(e) => { if (!puede) return; e.preventDefault(); e.dataTransfer.dropEffect = e.altKey ? 'copy' : 'move' }}
       onDragEnter={() => { if (puede) setSobre(clave) }}
       onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setSobre(null) }}
       onDrop={(e) => { e.preventDefault(); setSobre(null); soltar(e, clave) }}>
-      <header><i aria-hidden="true" /><h2>{titulo}</h2><span>{lista.length}</span></header>
+      <header><i aria-hidden="true" /><h2>{tit}</h2><span>{lista.length}</span></header>
       {clave !== 'sinAsignar' && totales.porFase[clave] && totales.porFase[clave].abierta > 0
         ? <p className="tb-suma">{usd(totales.porFase[clave].abierta)} <span>abierta</span></p>
         : hint && <p className="tb-hint">{hint}</p>}
       {lista.length === 0
-        ? <p className="tb-empty">{clave === 'sinAsignar' ? 'Acá van los que todavía no metiste en una fase' : mes !== 'todos' ? 'Nada en este mes' : 'Ningún proyecto en esta fase'}</p>
-        : <ul className="tb-list">{lista.map((f) => <li key={f.id}><Tarjeta f={f} desde={clave} puede={puede} onAbrir={setSel} /></li>)}</ul>}
+        ? <p className="tb-empty">{clave === 'sinAsignar' ? 'Todos los proyectos ya tienen una fase' : mes !== 'todos' ? 'Nada en este mes' : 'Ningún proyecto en esta fase'}</p>
+        : <ul className="tb-list">{lista.map((f) => <li key={f.id}><Tarjeta f={f} desde={clave} puede={puede} onAbrir={setSel} onEstado={cambiarEstado} /></li>)}</ul>}
     </section>
   )
 
-  if (elegida) return <Ficha f={elegida} onBack={() => setSel(null)} onOpenProject={onOpenProject} onSacar={sacar} />
+  const extras = (
+    <>
+      <DialogoPerdido f={perdiendo} onClose={() => setPerdiendo(null)} onConfirmar={confirmarPerdido} />
+      {aviso && <div className="tb-aviso" role="status"><span>{aviso.texto}</span>{aviso.deshacer && <button type="button" onClick={aviso.deshacer}>Deshacer</button>}</div>}
+    </>
+  )
+
+  if (elegida) {
+    return (
+      <>
+        <Ficha f={elegida} onBack={() => setSel(null)} onOpenProject={onOpenProject} onEstado={cambiarEstado} onContacto={cambiarContacto} onMotivo={setPerdiendo} />
+        {extras}
+      </>
+    )
+  }
 
   return (
     <div className="tf">
-      <style>{CSS}</style>
+      <style>{CSS}{CSS_COMERCIAL}</style>
       <header className="tb-top">
         <div className="tf-hero" style={{ margin: 0 }}>
           <h1>Fase 2</h1>
-          <p>Sumá los proyectos que querés trabajar y elegí en qué fase entra cada uno. Tocá un proyecto para ver su ficha.</p>
+          <p>{vista === 'repaso'
+            ? 'Todos los clientes, ordenados por lo que más urge: qué fue lo último que se habló y cuál es el próximo paso de cada uno.'
+            : 'Todos los proyectos de clientes. Arrastrá cada uno a la fase que le querés vender y tocalo para ver su ficha.'}</p>
         </div>
-        {puede && <button type="button" className="tb-add" onClick={() => setEligiendo(true)}><I2.plus width={14} height={14} /> Agregar proyecto</button>}
+        <div className="cm-vista" role="group" aria-label="Cómo ver los proyectos">
+          <button type="button" aria-pressed={vista === 'tablero'} onClick={() => setVista('tablero')}>Tablero</button>
+          <button type="button" aria-pressed={vista === 'repaso'} onClick={() => setVista('repaso')}>
+            Repaso del día{paraRepasar > 0 && <em title={`${paraRepasar} para repasar`}>{paraRepasar}</em>}
+          </button>
+        </div>
       </header>
 
-      {filas.length > 0 && (
+      {vista === 'tablero' && filas.length > 0 && (
         <div className="tb-resumen">
           <div className="tb-mes">
             <label htmlFor="tb-mes">Mes de las propuestas</label>
@@ -853,10 +878,10 @@ export default function TodosLosProyectos({ onOpenProject }) {
 
       {filas.length > 0 && (
         <div className="tb-bar">
-          <label className="tf-sr" htmlFor="tb-q">Buscar en el tablero</label>
+          <label className="tf-sr" htmlFor="tb-q">Buscar proyecto o cliente</label>
           <input id="tb-q" className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar proyecto o cliente" />
-          <button type="button" className="tf-dl" disabled={!visibles.length} onClick={() => descargar(`upsells-${hoy()}.csv`, tableroACsv(visibles))}
-            title="Descarga los proyectos del tablero">
+          <button type="button" className="tf-dl" disabled={!visibles.length} onClick={() => descargar(`fase2-${hoy()}.csv`, tableroACsv(visibles))}
+            title="Descarga todos los proyectos con su estado">
             <I2.download width={14} height={14} /> Descargar
           </button>
         </div>
@@ -865,28 +890,28 @@ export default function TodosLosProyectos({ onOpenProject }) {
       {cargando && <div className="tf-empty">Cargando…</div>}
       {!cargando && filas.length === 0 && (
         <div className="tb-center">
-          <b>Todavía no sumaste proyectos</b>
-          <p>{puede ? 'Agregá los proyectos que querés trabajar. Después los metés en Fase 2, Fase 3, Plan de marketing o Mantenimiento mensual.' : 'Todavía nadie sumó proyectos al tablero.'}</p>
-          {puede && <button type="button" className="tb-add" onClick={() => setEligiendo(true)}><I2.plus width={14} height={14} /> Agregar proyecto</button>}
+          <b>Todavía no hay proyectos de clientes</b>
+          <p>Cuando se cargue un proyecto en la app aparece acá solo.</p>
         </div>
       )}
 
-      {filas.length > 0 && (
-        <div className="tb-board">
-          {columna('sinAsignar', 'Sin asignar', '--text-dim', 'Todavía sin fase', columnas.sinAsignar)}
-          {FASES.map((x) => columna(x.key, x.label, x.colorVar, x.hint, columnas[x.key]))}
-        </div>
+      {filas.length > 0 && vista === 'repaso' && <RepasoDelDia filas={filas} q={q} puede={puede} onAbrir={setSel} onEstado={cambiarEstado} />}
+
+      {filas.length > 0 && vista === 'tablero' && (
+        <>
+          {/* Con todos los proyectos adentro, los que nadie ubicó son la mayoría: van a lo ancho y no en una columna interminable. */}
+          {columna('sinAsignar', 'Sin asignar', '--text-dim', 'Todavía sin fase: arrastralos a una de las columnas de abajo', columnas.sinAsignar)}
+          <div className="tb-board">
+            {FASES.map((x) => columna(x.key, x.label, x.colorVar, x.hint, columnas[x.key]))}
+          </div>
+          <p className="tf-note">
+            Arrastrá una tarjeta a otra columna para cambiarla de fase (con la tecla Alt queda también en la de origen). El punto de color marca a los
+            que hay que repasar: sin próximo paso o sin contacto hace más de dos semanas.
+          </p>
+        </>
       )}
 
-      {filas.length > 0 && (
-        <p className="tf-note">
-          Arrastrá una tarjeta a otra columna para cambiarla de fase (con la tecla Alt queda también en la de origen). Tocá un proyecto para ver toda su
-          información y ponerle el precio de la propuesta.
-        </p>
-      )}
-
-      <AgregarProyecto open={eligiendo} onClose={() => setEligiendo(false)} proyectos={disponibles} clienteDe={clienteDe} onElegir={agregar} />
-      {aviso && <div className="tb-aviso" role="status"><span>{aviso.texto}</span><button type="button" onClick={aviso.deshacer}>Deshacer</button></div>}
+      {extras}
     </div>
   )
 }
