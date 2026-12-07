@@ -166,7 +166,7 @@ const CSS = `
 .tb-board .tb-list{max-height:72vh;overflow:auto;padding-right:2px}
 .tb-ver{margin-left:6px;padding:0;border:0;background:none;cursor:pointer;font-size:11.5px;font-weight:650;color:var(--accent);white-space:nowrap}
 .tb-ver:hover{text-decoration:underline}
-.tb-board{display:grid;grid-template-columns:repeat(6,minmax(186px,1fr));gap:14px;align-items:start;overflow-x:auto;padding:2px 2px 14px;scrollbar-width:thin}
+.tb-board{display:grid;grid-template-columns:repeat(8,minmax(176px,1fr));gap:14px;align-items:start;overflow-x:auto;padding:2px 2px 14px;scrollbar-width:thin}
 .tb-col{--c:var(--text-dim);display:flex;flex-direction:column;gap:10px;min-width:0;padding:12px;border-radius:18px;background:color-mix(in srgb,var(--c) 5%,var(--card));
   box-shadow:inset 0 0 0 1px var(--border)}
 .tb-col>header{display:flex;align-items:center;gap:8px;min-width:0}

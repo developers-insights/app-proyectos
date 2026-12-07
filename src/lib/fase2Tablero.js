@@ -43,8 +43,10 @@ export const ETAPAS = [
 
 /** Las fases del tablero, en el orden de las columnas. `key` es la misma clave de las marcas manuales. */
 export const FASES = [
+  { key: 'pre_fase2', label: 'Pre Fase 2', corta: 'Pre F2', colorVar: '--yellow', hint: 'Los que están por entrar a la Fase 2' },
   { key: 'fase2', label: 'Fase 2', corta: 'Fase 2', colorVar: '--violet', hint: 'Un desarrollo nuevo sobre lo que ya construimos' },
   { key: 'fase3', label: 'Fase 3', corta: 'Fase 3', colorVar: '--pink', hint: 'Lo que sigue después de la Fase 2' },
+  { key: 'pre_marketing', label: 'Pre marketing', corta: 'Pre mkt', colorVar: '--accent', hint: 'Los que están por entrar al plan de marketing' },
   { key: 'marketing', label: 'Plan de marketing', corta: 'Marketing', colorVar: '--blue', hint: 'Ayuda con marketing y llegada a clientes' },
   { key: 'mantenimiento', label: 'Mantenimiento mensual', corta: 'Mantenim.', colorVar: '--green', hint: 'Plan mensual para lo ya terminado' },
 ]

@@ -30,7 +30,7 @@ export const MAX_ITEMS = 8
  * ('posible' | 'idea' | 'proximo'): la tabla project_fase2 sólo admite ciertos kind, así que no hace falta
  * tocar la base. No viajan a la IA ni se mezclan con las notas comunes (esNotaComun).
  */
-export const OFERTAS_POSIBLES = ['fase2', 'fase3', 'marketing', 'mantenimiento']
+export const OFERTAS_POSIBLES = ['pre_fase2', 'pre_marketing', 'fase2', 'fase3', 'marketing', 'mantenimiento']
 export const VALORES_POSIBLE = ['auto', 'si', 'no']
 export const ESTADOS_OPORTUNIDAD = ['abierta', 'ganada', 'perdida']
 /*

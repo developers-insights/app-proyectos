@@ -310,7 +310,12 @@ test('las fases elegidas a mano arman las columnas; lo sugerido no entra solo', 
   assert.deepEqual(cols.marketing.map((f) => f.id), ['a'])
   assert.deepEqual(cols.sinAsignar.map((f) => f.id).sort(), ['b', 'c'])
   assert.deepEqual(cols.fase3, [])
-  assert.equal(FASES.length, 4)
+  assert.deepEqual(cols.pre_fase2, [])
+  assert.deepEqual(cols.pre_marketing, [])
+  assert.equal(FASES.length, 6)
+  const orden = FASES.map((x) => x.key)
+  assert.ok(orden.indexOf('pre_fase2') === orden.indexOf('fase2') - 1, 'Pre Fase 2 va justo antes que la Fase 2')
+  assert.ok(orden.indexOf('pre_marketing') === orden.indexOf('marketing') - 1, 'Pre marketing va justo antes que el marketing')
 })
 
 test('el CSV lleva las fases elegidas', () => {
@@ -480,4 +485,15 @@ test('rellenarOferta llena sólo lo vacío y nunca pisa lo que escribió la pers
   assert.deepEqual(nada.llenados, [])
   assert.equal(nada.campos.oferta, 'c')
   assert.deepEqual(rellenarOferta(null, null).campos, { necesita: '', vision: '', oferta: '', beneficios: '' })
+})
+
+test('los proyectos en Pre Fase 2 y Pre marketing van a su columna y salen de "Sin asignar"', () => {
+  const entradas = [nuevaPosible({ projectId: 'a', offer: 'pre_fase2', valor: 'si' }), nuevaPosible({ projectId: 'b', offer: 'pre_marketing', valor: 'si' })]
+  const { filas } = armar([proy('a', 'free'), proy('b', 'free'), proy('c', 'free')], entradas, () => 100)
+  const cols = columnasPorFase(filas)
+  assert.deepEqual(cols.pre_fase2.map((f) => f.id), ['a'])
+  assert.deepEqual(cols.pre_marketing.map((f) => f.id), ['b'])
+  assert.deepEqual(cols.sinAsignar.map((f) => f.id), ['c'])
+  assert.deepEqual(moverDeFase('pre_fase2', 'fase2'), { quitar: 'pre_fase2', poner: 'fase2' })
+  assert.deepEqual(moverDeFase('pre_marketing', 'marketing'), { quitar: 'pre_marketing', poner: 'marketing' })
 })
