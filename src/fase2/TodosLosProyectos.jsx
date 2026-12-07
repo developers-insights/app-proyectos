@@ -699,6 +699,12 @@ function Ficha({ f: fila, f3, onCerrar, onReabrir, onBack, onOpenProject, onEsta
             {puedeBase && <button type="button" className="tf-link" onClick={() => onReabrir(fila)}>Reabrir la Fase 2</button>}
           </div>
         )}
+        {cierre && ronda === 'fase3' && (
+          <div className="tf-ronda-nota" role="status">
+            <span><b>Fase 2 cerrada</b> el {fmtDay(cierre)}. Esta es la ficha de la Fase 3.</span>
+            {puedeBase && <button type="button" className="tf-link" onClick={() => onReabrir(fila)}>Reabrir la Fase 2</button>}
+          </div>
+        )}
         {!cierre && ronda === 'fase2' && puedeBase && f.comercial === 'ganado' && (
           <div className="tf-ronda-nota ok" role="status">
             <span><b>Esta Fase 2 ya está ganada.</b> Cerrala para guardarla como está y empezar la Fase 3 con una ficha nueva.</span>
@@ -785,9 +791,10 @@ function Ficha({ f: fila, f3, onCerrar, onReabrir, onBack, onOpenProject, onEsta
 
 function Tarjeta({ f, desde, puede, onAbrir, onEstado, varios = false }) {
   return (
-    <article className="tb-card" draggable={puede && f.ronda !== 'fase3' && desde !== 'perdidos'}
+    <article className="tb-card" draggable={puede && desde !== 'perdidos'}
+      title={f.ronda === 'fase3' && puede ? 'Arrastrala a otra columna para reabrir su Fase 2' : undefined}
       onDragStart={(e) => {
-        e.dataTransfer.setData('text/plain', JSON.stringify({ id: f.id, desde }))
+        e.dataTransfer.setData('text/plain', JSON.stringify({ id: f.id, desde, ronda: f.ronda || 'fase2' }))
         e.dataTransfer.effectAllowed = 'copyMove'
         e.currentTarget.classList.add('dragging')
       }}
@@ -938,7 +945,8 @@ export default function TodosLosProyectos({ onOpenProject }) {
 
   const alternar = (f, clave, entra) => {
     if (!puede) return
-    const ex = f.posibles[clave]
+    // Lo guardado ahora (no la fila de cuando se armó el aviso): así "Deshacer" encuentra la marca recién creada.
+    const ex = itemsVivos.current.find((x) => x.projectId === f.id && !x.deletedAt && x.kind === 'nota' && x.tipo === 'posible' && x.offer === clave) || f.posibles[clave]
     const valor = entra ? 'si' : 'auto'
     if (ex) fase2Store.patch(ex.id, (x) => ({ ...x, valor, updatedAt: new Date().toISOString(), by: myId || null }))
     else if (entra) fase2Store.create(nuevaPosible({ projectId: f.id, offer: clave, valor, by: myId || null }))
@@ -962,6 +970,23 @@ export default function TodosLosProyectos({ onOpenProject }) {
     try { dato = JSON.parse(e.dataTransfer.getData('text/plain')) } catch { /* no era una tarjeta */ }
     const f = dato && filas.find((x) => x.id === dato.id)
     if (!f) return
+    if (dato.ronda === 'fase3') {
+      // Una tarjeta de Fase 3 es un proyecto con la Fase 2 cerrada: sacarla de ahí es reabrir la Fase 2 y moverla.
+      if (hacia === 'fase3' || !f.cierre) return
+      const antes = f.cierre
+      // Queda sólo en la columna donde se soltó (o en "Sin asignar").
+      const sacar = f.asignadas.filter((k) => k !== hacia)
+      const poner = FASES.some((x) => x.key === hacia) && !f.asignadas.includes(hacia) ? hacia : null
+      fijarCierre(f.id, '')
+      for (const k of sacar) alternar(f, k, false)
+      if (poner) alternar(f, poner, true)
+      avisar(`${nombre(f)}: Fase 2 reabierta, pasó a ${titulo(hacia)}`, () => {
+        if (poner) alternar(f, poner, false)
+        for (const k of sacar) alternar(f, k, true)
+        fijarCierre(f.id, antes)
+      })
+      return
+    }
     mover(f, dato.desde, hacia, e.altKey)
   }
 
