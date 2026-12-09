@@ -1,5 +1,9 @@
 {
-  "rewrites": [
-    { "source": "/empezar", "destination": "/index.html" }
+  "redirects": [
+    {
+      "source": "/empezar",
+      "destination": "https://funnel.insightsapps.tech/f/onboarding-proyecto",
+      "permanent": false
+    }
   ]
 }
