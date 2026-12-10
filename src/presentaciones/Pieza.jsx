@@ -1137,7 +1137,7 @@ export const CSS_PIEZA = `
 .pc-l-carriles i:nth-child(3) b{background:linear-gradient(90deg,#ffd60a55,#ff9f0a)}
 .pc-l-cel-izq{left:calc(var(--pad) + 10px);top:24%;transform:rotate(-8deg)}
 .pc-l-cel-der{right:calc(var(--pad) + 10px);top:16%;transform:rotate(7deg)}
-.pc-l-atleta-mas{position:absolute;z-index:3;right:var(--pad);top:12px}
+.pc-l-atleta-mas{position:absolute;z-index:4;right:var(--pad);bottom:110px}
 @keyframes pc-barra{from{transform:scaleY(.55)}to{transform:scaleY(1)}}
 @keyframes pc-carril{from{transform:translateX(-14%)}to{transform:translateX(0)}}
 @keyframes pc-late{50%{opacity:.25}}
