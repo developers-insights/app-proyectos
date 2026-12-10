@@ -297,10 +297,43 @@ function Dato({ s, x, setI, grande = false }) {
   )
 }
 
+/* Un celular acostado con una captura real de la app (la imagen de un dato). En el Estudio, tocarlo la cambia. */
+function CelFoto({ s, x, className }) {
+  const ed = useEd()
+  const url = useImagen(x.imagen)
+  const ref = useRef(null)
+  if (!url) return null
+  return (
+    <div className={`pc-l-cel acostado ${className}`} aria-hidden={ed.editar ? undefined : 'true'}
+      onClick={ed.editar ? (e) => { e.stopPropagation(); ref.current?.click() } : undefined} title={ed.editar ? 'Cambiar la captura' : undefined}>
+      <div className="pc-l-cel-pant foto" style={{ backgroundImage: `url("${url}")` }} />
+      {ed.editar ? <>
+        <button type="button" className="pc-img-x" onClick={(e) => { e.stopPropagation(); ed.item(s.id, x.id, { imagen: '' }) }} aria-label="Sacar la captura">✕</button>
+        <input ref={ref} type="file" hidden accept="image/png,image/jpeg,image/webp" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) ed.subirImagen(s.id, f, x.id) }} />
+      </> : null}
+    </div>
+  )
+}
+
+/* Botón del Estudio para subir una captura de la app: queda en el primer dato que no tiene. */
+function SubirCaptura({ s }) {
+  const ed = useEd()
+  const ref = useRef(null)
+  const libre = s.items.find((x) => !x.imagen)
+  if (!ed.editar || ed.sel !== s.id || !libre) return null
+  return (
+    <>
+      <button type="button" className="pc-mas" onClick={(e) => { e.stopPropagation(); ref.current?.click() }}>📱 Subir captura de la app</button>
+      <input ref={ref} type="file" hidden accept="image/png,image/jpeg,image/webp" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) ed.subirImagen(s.id, f, libre.id) }} />
+    </>
+  )
+}
+
 function Atleta({ s, set, setI, boton, app, marca }) {
   const ed = useEd()
   const ref = useRef(null)
   const url = useImagen(s.imagen)
+  const fotos = s.items.filter((x) => x.imagen)
   useEffect(() => {
     const el = ref.current
     const sc = el && el.closest('.pc-nav-in')
@@ -320,6 +353,10 @@ function Atleta({ s, set, setI, boton, app, marca }) {
         <T as="span" className="pc-l-atleta-eti" v={s.etiqueta} on={(t) => set({ etiqueta: t })} ph="palabra chica" />
         <T as="h1" className="pc-l-atleta-tit" v={s.titulo} on={(t) => set({ titulo: t })} ph="TÍTULO" />
         {url ? <img className="pc-l-atleta-img" src={url} alt="" /> : null}
+        {fotos.length ? <>
+          {fotos[1] ? <CelFoto s={s} x={fotos[1]} className="pc-l-cel-izq" /> : null}
+          <CelFoto s={s} x={fotos[0]} className="pc-l-cel-der" />
+        </> : <>
         <Celular className="pc-l-cel-izq" marca={marca}>
           <span className="pc-l-cel-eti">Regata en vivo</span>
           <div className="pc-l-carriles">{[0.82, 0.64, 0.9, 0.5, 0.72, 0.58].map((k, i) => <i key={i} style={{ '--k': k, '--d': `${i * 0.7}s` }}><b /></i>)}</div>
@@ -331,7 +368,8 @@ function Atleta({ s, set, setI, boton, app, marca }) {
           {s.items[1] ? <Dato s={s} x={s.items[1]} setI={setI} /> : null}
           <div className="pc-l-barras">{[40, 62, 55, 78, 70, 88, 66, 92, 74, 85].map((h, i) => <i key={i} style={{ height: `${h}%`, animationDelay: `${i * 0.12}s` }} />)}</div>
         </Celular>
-        {ed.editar && ed.sel === s.id && s.items.length < 3 ? <div className="pc-l-atleta-mas"><MasItem s={s} texto="＋ Dato para las pantallas" /></div> : null}
+        </>}
+        {ed.editar && ed.sel === s.id ? <div className="pc-l-atleta-mas">{!fotos.length && s.items.length < 3 ? <MasItem s={s} texto="＋ Dato para las pantallas" /> : null}{fotos.length < 2 ? <SubirCaptura s={s} /> : null}</div> : null}
         <div className="pc-l-atleta-pie">
           <T as="p" v={s.texto} on={(t) => set({ texto: t })} ph="Bajada corta" multi />
           {app
@@ -1136,8 +1174,14 @@ export const CSS_PIEZA = `
 .pc-l-carriles b{position:absolute;inset:0 auto 0 0;width:calc(var(--k) * 100%);border-radius:99px;background:linear-gradient(90deg,color-mix(in srgb,var(--m-pri) 25%,#fff),var(--m-pri));animation:pc-carril 3.2s ease-in-out var(--d) infinite alternate}
 .pc-l-carriles i:nth-child(3) b{background:linear-gradient(90deg,#ffd60a55,#ff9f0a)}
 .pc-l-cel-izq{left:calc(var(--pad) + 10px);top:24%;transform:rotate(-8deg)}
+.pc-l-cel.acostado{width:clamp(200px,20vw,320px);aspect-ratio:1248/576;padding:6px;border-radius:24px}
+.pc-l-cel.acostado .pc-l-cel-pant.foto{padding:0;border-radius:19px;background:#e9eef4 center/cover no-repeat}
+.pc-l-cel.acostado.pc-l-cel-izq{left:calc(var(--pad) - 24px);top:auto;bottom:clamp(150px,24%,230px);transform:rotate(-5deg)}
+.pc-l-cel.acostado.pc-l-cel-der{top:14%;transform:rotate(4deg)}
+.pc-l-cel.acostado .pc-img-x{position:absolute;top:-8px;right:-8px}
+.pc-ed-on .pc-l-cel.acostado{cursor:pointer}
 .pc-l-cel-der{right:calc(var(--pad) + 10px);top:16%;transform:rotate(7deg)}
-.pc-l-atleta-mas{position:absolute;z-index:4;right:var(--pad);bottom:110px}
+.pc-l-atleta-mas{position:absolute;z-index:4;right:var(--pad);bottom:110px;display:flex;gap:8px}
 @keyframes pc-barra{from{transform:scaleY(.55)}to{transform:scaleY(1)}}
 @keyframes pc-carril{from{transform:translateX(-14%)}to{transform:translateX(0)}}
 @keyframes pc-late{50%{opacity:.25}}
@@ -1147,7 +1191,7 @@ export const CSS_PIEZA = `
 .pc-l-atleta-pie .pc-l-tiendas{margin-top:0}
 .pc-l-atleta-pie .pc-btn{background:#fff;color:#0b1a2e}
 .v-atleta .pc-l-foto-mini{top:auto;bottom:110px}
-@media (max-width:640px){.pc-l-cel-izq{display:none}.pc-l-cel-der{width:110px;top:10%}.pc-l-atleta-img{width:96%}}
+@media (max-width:640px){.pc-l-cel-izq{display:none}.pc-l-cel-der{width:110px;top:10%}.pc-l-cel.acostado.pc-l-cel-der{width:200px}.pc-l-atleta-img{width:96%}}
 .pc-l-logos{padding:clamp(28px,4vw,44px) var(--pad);display:grid;gap:18px;justify-items:center;border-block:1px solid var(--m-linea)}
 .pc-l-logos-t{font-size:12px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--m-tenue)}
 .pc-l-logos-fila{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:clamp(24px,5vw,64px)}

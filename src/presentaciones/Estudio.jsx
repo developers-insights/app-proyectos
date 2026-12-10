@@ -123,11 +123,11 @@ export default function Estudio({ nodo, marca, ver = false, guardada, cliente, r
     mover: (id, d) => cambiar((p) => moverSeccion(p, id, d)),
     duplicar: (id) => cambiar((p) => duplicarSeccion(p, id)),
     borrar: (id) => { if (pieza.secciones.length <= 1) { setAviso('La pieza necesita al menos una sección.'); return } cambiar((p) => borrarSeccion(p, id)); setSel(null) },
-    subirImagen: async (sid, file) => {
+    subirImagen: async (sid, file, iid) => {
       try {
         setAviso('Subiendo la imagen…')
         const ruta = await subir(file)
-        cambiar((p) => cambiarSeccion(p, sid, { imagen: ruta }))
+        cambiar((p) => (iid ? cambiarItem(p, sid, iid, { imagen: ruta }) : cambiarSeccion(p, sid, { imagen: ruta })))
         setAviso('Imagen lista')
       } catch (e) { setAviso(e.message || 'No se pudo subir la imagen.') }
     },

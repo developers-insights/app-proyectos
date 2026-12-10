@@ -90,7 +90,8 @@ export const labelSeccion = (tipo, sec) => (seccionesDe(tipo).find((s) => s.key 
 
 function normalizarItem(it) {
   if (!it || typeof it !== 'object') return null
-  return { id: idDe(it.id), titulo: clip(it.titulo, 100), texto: clip(it.texto, 300), valor: clip(it.valor, 40) }
+  const imagen = imagenOk(it.imagen)
+  return { id: idDe(it.id), titulo: clip(it.titulo, 100), texto: clip(it.texto, 300), valor: clip(it.valor, 40), ...(imagen ? { imagen } : {}) }
 }
 
 function normalizarSeccion(s, tipoPieza) {
