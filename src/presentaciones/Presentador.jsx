@@ -42,15 +42,18 @@ const CSS = `
 .pzs-cap{position:absolute;left:clamp(20px,4vw,56px);bottom:clamp(54px,8vh,90px);max-width:min(560px,36vw);pointer-events:none;z-index:4;padding:16px 22px 18px;margin:-16px -22px -18px;border-radius:22px;background:rgba(255,255,255,.82);backdrop-filter:blur(14px) saturate(1.4);-webkit-backdrop-filter:blur(14px) saturate(1.4)}
 .pzs-cap .pzs-lbl{display:block;margin-bottom:8px}
 .pzs-cap h2{margin:0;font-size:clamp(22px,2.3vw,34px);line-height:1.12;font-weight:650;letter-spacing:-.03em}
+.pzs-lista{margin:14px 0 0;padding:0;list-style:none;display:grid;gap:8px}
+.pzs-lista li{position:relative;padding-left:20px;font-size:16px;line-height:1.35;color:#3a3a3f}
+.pzs-lista li::before{content:'';position:absolute;left:2px;top:.5em;width:7px;height:7px;border-radius:50%;background:${AZUL}}
 .pzs-cap p{margin:8px 0 0;font-size:15px;line-height:1.45;color:#6e6e73;white-space:pre-line}
 .pzs-valor{width:min(1120px,92vw);padding:clamp(26px,4vh,44px);border-radius:32px;background:rgba(255,255,255,.92);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);box-shadow:0 0 0 1px #e4e4e9,0 40px 120px -40px rgba(0,0,0,.35);pointer-events:auto}
 .pzs-valor h2{margin:8px 0 0;font-size:clamp(28px,3.4vw,48px);line-height:1.05;font-weight:650;letter-spacing:-.035em}
-.pzs-ec{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:26px}
+.pzs-ec{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-top:26px}
 .pzs-pal{display:grid;gap:10px;padding:18px 20px;border-radius:20px;background:#F5F5F7}
 .pzs-pal-h{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .pzs-pal-h b{font-size:15px;font-weight:650}
 .pzs-pal-h span{font-size:12px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:${AZUL}}
-.pzs-pal p{margin:0;font-size:14.5px;line-height:1.4;color:#3a3a3f}
+.pzs-pal p{margin:0;font-size:16px;line-height:1.4;color:#3a3a3f}
 .pzs-barra{height:8px;border-radius:99px;background:#e4e4e9;overflow:hidden}
 .pzs-barra i{display:block;height:100%;border-radius:99px;background:${AZUL}}
 .pzs-formula{display:flex;align-items:center;justify-content:center;gap:clamp(10px,2vw,22px);margin-top:24px;flex-wrap:wrap;font-size:clamp(15px,1.4vw,19px);font-weight:600}
@@ -209,12 +212,13 @@ function Leyenda({ paso, nodos }) {
   let lbl = ''
   let tit = ''
   let sub = ''
+  let lista = null
   if (paso.tipo === 'objetivo') { lbl = 'A dónde vamos'; tit = n.titulo; sub = n.detalle || 'Todo lo que sigue existe para llegar acá.' }
   else if (paso.tipo === 'nodo' && n.nivel === 1) {
     const ramas = hijosDe(nodos, RAIZ)
     lbl = `Para llegar · ${dos(ramas.findIndex((x) => x.id === n.id))} de ${dos(ramas.length - 1)}`; tit = n.titulo; sub = n.detalle
   } else if (paso.tipo === 'nodo') { lbl = padre ? `${padre.titulo} · cómo` : 'Cómo'; tit = n.titulo; sub = n.detalle }
-  else if (paso.tipo === 'grupo') { lbl = `Cómo lo hacemos · ${n.titulo}`; tit = hijosDe(nodos, n.id).map((h) => h.titulo).join(' · ') }
+  else if (paso.tipo === 'grupo') { lbl = n.nivel === 1 ? 'Qué incluye' : `${padre ? padre.titulo : ''} · qué incluye`; tit = n.titulo; lista = hijosDe(nodos, n.id).map((h) => h.titulo) }
   else if (paso.tipo === 'girar') { lbl = 'Lo que hay detrás'; tit = n.reverso }
   else if (paso.tipo === 'mapa') {
     const k = nodos.length - 1
@@ -227,16 +231,17 @@ function Leyenda({ paso, nodos }) {
       <span className="pzs-lbl">{lbl}</span>
       <h2>{tit}</h2>
       {sub ? <p>{sub}</p> : null}
+      {lista ? <ul className="pzs-lista">{lista.map((t, i) => <li key={i}>{t}</li>)}</ul> : null}
     </motion.div>
   )
 }
 
-function Palanca({ nombre, flecha, texto, lleno, i }) {
+function Palanca({ nombre, texto, i }) {
+  if (!texto) return null
   return (
     <motion.div className="pzs-pal" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6, ease, delay: 0.25 + i * 0.12 }}>
-      <div className="pzs-pal-h"><b>{nombre}</b><span>{flecha}</span></div>
-      {texto ? <p>{texto}</p> : null}
-      <div className="pzs-barra"><motion.i initial={{ width: '50%' }} animate={{ width: `${lleno}%` }} transition={{ duration: 1.2, ease, delay: 0.6 + i * 0.12 }} /></div>
+      <div className="pzs-pal-h"><span>{nombre}</span></div>
+      <p>{texto}</p>
     </motion.div>
   )
 }
@@ -245,21 +250,18 @@ function Valor({ p }) {
   const v = p.valor
   return (
     <motion.div className="pzs-valor" initial={{ opacity: 0, scale: 0.96, y: 24 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.98 }} transition={{ duration: 0.7, ease }}>
-      <span className="pzs-lbl">Por qué esto vale tanto</span>
-      <h2>Todo el resultado. Nada del esfuerzo.</h2>
+      <span className="pzs-lbl">En resumen</span>
+      <h2>{v.resultado || p.objetivo}</h2>
       <div className="pzs-ec">
-        <Palanca i={0} nombre="El resultado" flecha="Al máximo" texto={v.resultado || p.objetivo} lleno={100} />
-        <Palanca i={1} nombre="La certeza de lograrlo" flecha="Al máximo" texto={v.certeza} lleno={94} />
-        <Palanca i={2} nombre="El tiempo" flecha="Al mínimo" texto={v.tiempo} lleno={22} />
-        <Palanca i={3} nombre="Tu esfuerzo" flecha="Casi cero" texto={v.esfuerzo} lleno={4} />
+        <Palanca i={0} nombre="Por qué va a funcionar" texto={v.certeza} />
+        <Palanca i={1} nombre="En cuánto tiempo" texto={v.tiempo} />
+        <Palanca i={2} nombre="Qué tenés que hacer vos" texto={v.esfuerzo} />
       </div>
-      <motion.div className="pzs-formula" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 1.3, duration: 0.6 }}>
-        <span>Valor =</span>
-        <span className="pzs-frac"><span>Resultado × Certeza</span><span>Tiempo × <small>Tu esfuerzo ≈ 0</small></span></span>
-      </motion.div>
-      <motion.p className="pzs-cierre" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1.7, duration: 0.6 }}>
-        <b>Vos ponés el objetivo. Nosotros, todo lo demás.</b>{p.cierre ? <><br />{p.cierre}</> : null}
-      </motion.p>
+      {p.cierre ? (
+        <motion.p className="pzs-cierre" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.9, duration: 0.6 }}>
+          <b>{p.cierre}</b>
+        </motion.p>
+      ) : null}
     </motion.div>
   )
 }
