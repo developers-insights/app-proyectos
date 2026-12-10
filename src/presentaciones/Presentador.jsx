@@ -46,22 +46,8 @@ const CSS = `
 .pzs-lista li{position:relative;padding-left:20px;font-size:16px;line-height:1.35;color:#3a3a3f}
 .pzs-lista li::before{content:'';position:absolute;left:2px;top:.5em;width:7px;height:7px;border-radius:50%;background:${AZUL}}
 .pzs-cap p{margin:8px 0 0;font-size:15px;line-height:1.45;color:#6e6e73;white-space:pre-line}
-.pzs-valor{width:min(1120px,92vw);padding:clamp(26px,4vh,44px);border-radius:32px;background:rgba(255,255,255,.92);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);box-shadow:0 0 0 1px #e4e4e9,0 40px 120px -40px rgba(0,0,0,.35);pointer-events:auto}
-.pzs-valor h2{margin:8px 0 0;font-size:clamp(28px,3.4vw,48px);line-height:1.05;font-weight:650;letter-spacing:-.035em}
-.pzs-ec{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-top:26px}
-.pzs-pal{display:grid;gap:10px;padding:18px 20px;border-radius:20px;background:#F5F5F7}
-.pzs-pal-h{display:flex;align-items:center;justify-content:space-between;gap:10px}
-.pzs-pal-h b{font-size:15px;font-weight:650}
-.pzs-pal-h span{font-size:12px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:${AZUL}}
-.pzs-pal p{margin:0;font-size:16px;line-height:1.4;color:#3a3a3f}
-.pzs-barra{height:8px;border-radius:99px;background:#e4e4e9;overflow:hidden}
-.pzs-barra i{display:block;height:100%;border-radius:99px;background:${AZUL}}
-.pzs-formula{display:flex;align-items:center;justify-content:center;gap:clamp(10px,2vw,22px);margin-top:24px;flex-wrap:wrap;font-size:clamp(15px,1.4vw,19px);font-weight:600}
-.pzs-frac{display:inline-grid;text-align:center;gap:6px}
-.pzs-frac>span:first-child{padding-bottom:6px;border-bottom:2px solid ${TINTA}}
-.pzs-frac small{font-size:inherit;color:${AZUL}}
-.pzs-cierre{margin:22px 0 0;text-align:center;font-size:clamp(17px,1.6vw,22px);line-height:1.4;color:#3a3a3f}
-.pzs-cierre b{color:${TINTA}}
+.pzs-valor{width:min(1040px,90vw);padding:clamp(40px,7vh,80px) clamp(32px,5vw,72px);border-radius:32px;text-align:center;background:rgba(255,255,255,.94);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);box-shadow:0 0 0 1px #e4e4e9,0 40px 120px -40px rgba(0,0,0,.35);pointer-events:auto}
+.pzs-valor h2{margin:18px auto 0;max-width:20ch;font-size:clamp(32px,4.2vw,60px);line-height:1.08;font-weight:650;letter-spacing:-.035em;text-wrap:balance}
 .pzs-ui{position:absolute;left:0;right:0;top:0;display:flex;align-items:center;justify-content:space-between;padding:20px clamp(20px,3vw,40px);pointer-events:none;z-index:4}
 .pzs-marca{font:700 22px/1 ${SF};letter-spacing:-.045em;color:${TINTA}}
 .pzs-marca i{font-style:normal;color:${AZUL}}
@@ -91,7 +77,7 @@ const CSS = `
 @keyframes pzs-flujo{to{stroke-dashoffset:-40}}
 .pzs-flujo{animation:pzs-flujo 1.2s linear infinite}
 @media (prefers-reduced-motion:reduce){.pzs-flujo{animation:none}}
-@media (max-width:760px){.pzs-ec{grid-template-columns:1fr}.pzs-cap{max-width:none;right:20px;bottom:80px}}
+@media (max-width:760px){.pzs-cap{max-width:none;right:20px;bottom:80px}}
 `
 
 /* Cómo entra cada cuadro (el `efecto` que se elige en el editor). */
@@ -236,32 +222,12 @@ function Leyenda({ paso, nodos }) {
   )
 }
 
-function Palanca({ nombre, texto, i }) {
-  if (!texto) return null
-  return (
-    <motion.div className="pzs-pal" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6, ease, delay: 0.25 + i * 0.12 }}>
-      <div className="pzs-pal-h"><span>{nombre}</span></div>
-      <p>{texto}</p>
-    </motion.div>
-  )
-}
-
 function Valor({ p }) {
-  const v = p.valor
+  const frase = p.cierre || p.valor.resultado || p.objetivo
   return (
     <motion.div className="pzs-valor" initial={{ opacity: 0, scale: 0.96, y: 24 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.98 }} transition={{ duration: 0.7, ease }}>
-      <span className="pzs-lbl">En resumen</span>
-      <h2>{v.resultado || p.objetivo}</h2>
-      <div className="pzs-ec">
-        <Palanca i={0} nombre="Por qué va a funcionar" texto={v.certeza} />
-        <Palanca i={1} nombre="En cuánto tiempo" texto={v.tiempo} />
-        <Palanca i={2} nombre="Qué tenés que hacer vos" texto={v.esfuerzo} />
-      </div>
-      {p.cierre ? (
-        <motion.p className="pzs-cierre" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.9, duration: 0.6 }}>
-          <b>{p.cierre}</b>
-        </motion.p>
-      ) : null}
+      <span className="pzs-lbl">La propuesta</span>
+      <h2>{frase}</h2>
     </motion.div>
   )
 }
