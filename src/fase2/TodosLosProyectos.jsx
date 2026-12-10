@@ -499,7 +499,7 @@ const mesSiguiente = (iso) => {
   return isoDia(new Date(y, m, Math.min(d, tope)))
 }
 const aFilas = (cuotas) => cuotas.map((c) => ({ monto: String(c.monto), fecha: c.fecha }))
-const PAGOS = [1, 2, 3, 4, 6]
+const PAGOS = [1, 2, 3, 4, 5, 6]
 const diaLindo = (iso) => (iso ? new Date(`${iso}T12:00:00`).toLocaleDateString('es-AR', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).replace(/\./g, '') : '')
 const enUsd = (n) => `USD ${Math.round(n).toLocaleString('es-AR')}`
 
