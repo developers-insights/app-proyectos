@@ -447,7 +447,7 @@ function Landing({ p, marca, logo }) {
   return (
     <div className="pc-landing" ref={ref}>
       <header className="pc-l-nav">
-        <Logo logo={logo} nombre={marca.nombre} />
+        <span className="pc-l-marca"><Logo logo={logo} nombre={marca.nombre} />{logo && marca.nombre ? <b>{marca.nombre}</b> : null}</span>
         <nav>{links.map((s) => <a key={s.id} onClick={() => !ed.editar && scrollDentro(ref.current?.querySelector(`[data-sec="${s.id}"]`))}>{s.etiqueta || s.titulo || labelSeccion('landing', s.tipo)}</a>)}</nav>
         {esApp ? <button type="button" className="pc-l-login" onClick={ed.editar ? undefined : () => setEntrar((x) => !x)}>Entrar</button> : null}
         <button type="button" className="pc-btn chico" onClick={boton('cta', 'contacto', 'precios')}>{(() => { const c = p.secciones.find((s) => s.tipo === 'cta') || {}; return c.variante === 'app' ? 'Descargar la app' : c.boton || 'Empezar' })()}</button>
@@ -1111,6 +1111,8 @@ export const CSS_PIEZA = `
 
 .pc-landing{min-height:100%;background:var(--m-fondo);--pad:max(clamp(20px,6vw,80px),calc((100% - 1100px) / 2))}
 .pc-l-nav{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:24px;padding:14px var(--pad);background:color-mix(in srgb,var(--m-fondo) 82%,transparent);backdrop-filter:saturate(1.6) blur(14px);border-bottom:1px solid color-mix(in srgb,var(--m-linea) 70%,transparent)}
+.pc-l-marca{display:inline-flex;align-items:center;gap:10px}
+.pc-l-marca>b{font:800 19px/1 var(--m-fuente-t);letter-spacing:-.02em;color:var(--m-texto)}
 .pc-l-nav nav{flex:1;display:flex;gap:26px;justify-content:center}
 .pc-l-nav nav a{font-size:13.5px;color:var(--m-tenue);cursor:pointer;transition:color .2s}
 .pc-l-nav nav a:hover{color:var(--m-texto)}
