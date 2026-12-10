@@ -17,6 +17,7 @@ import { procesarImagen, subirImagen } from './imagenes.js'
 import Estudio from './Estudio.jsx'
 import { piezaNueva } from '../lib/piezas.js'
 import { marcaDe, notaMarca, notaMarcaParaGuardar } from '../lib/marca.js'
+import { huella } from '../lib/guardadoCondicional.js'
 
 /*
  * Presentaciones (menú, debajo de Fase 2). La lista por cliente; el editor es un lienzo tipo Miro (Lienzo.jsx)
@@ -201,26 +202,74 @@ function Editor({ inicial, project, puede, store, myId, items, demos, onVolver, 
   const [aviso, setAviso] = useState('')
   const [estudio, setEstudio] = useState(null) // id del cuadro cuya pieza se está editando
   const [verPieza, setVerPieza] = useState(false) // se abrió tocando su cuadro: arranca mostrándola, no editándola
-  const primera = useRef(true)
   // Sólo depende de lo que se edita (b). Si dependiera de `inicial`, cada guardado traía una lista nueva,
   // eso cambiaba `p` y volvía a guardar: el editor abierto escribía en la base sin parar.
   const base = useRef(inicial).current
   const p = useMemo(() => normalizarPresentacion(b) || base, [b, base])
 
+  // Concurrencia: `version` es el updatedAt de la copia sobre la que se edita y `guardada` la huella de
+  // lo último que está en la base. Sólo se guarda si el contenido cambió de verdad (mirar, hacer clic en
+  // un cuadro o presentar no escribe nada) y sólo si la base sigue en `version`: si otra pestaña guardó
+  // después, se recarga su versión en vez de pisarla.
+  const version = useRef(inicial.updatedAt || null)
+  const guardada = useRef(huella(p))
+  const pRef = useRef(p)
+  pRef.current = p
+  const enCurso = useRef(null)
+  const adoptar = useCallback((x, avisar) => {
+    const n = normalizarPresentacion(x)
+    if (!n) return
+    version.current = x.updatedAt || null
+    guardada.current = huella(n)
+    setB(n)
+    setGuardado('')
+    if (avisar) setAviso('Esta presentación cambió en otra pestaña; se recargó.')
+  }, [])
+  const guardar = useCallback(() => {
+    // Uno a la vez: si ya hay un guardado en curso, éste espera y guarda lo último.
+    const correr = async () => {
+      const q = pRef.current
+      const h = huella(q)
+      if (h === guardada.current) { setGuardado((g) => (g === 'Guardando…' ? 'Guardado' : g)); return }
+      let r = null
+      try {
+        r = await store.patchIf(q.id, (x) => {
+          const { ramas: _r, objetivoDetalle: _o, ...resto } = x
+          return { ...resto, ...q, at: x.at || q.at, by: myId || null }
+        }, version.current)
+      } catch { r = null }
+      if (r && r.item) { version.current = r.item.updatedAt; guardada.current = h; setGuardado(huella(pRef.current) === h ? 'Guardado' : 'Guardando…') }
+      else if (r && r.conflicto) adoptar(r.conflicto, true)
+      else if (r && r.borrada) { setGuardado(''); setAviso('Esta presentación se borró en otra pestaña.') }
+      else setGuardado('Sin conexión: no se guardó')
+    }
+    enCurso.current = (enCurso.current || Promise.resolve()).then(correr, correr)
+    return enCurso.current
+  }, [store, myId, adoptar])
+
   useEffect(() => {
-    if (primera.current) { primera.current = false; return undefined }
-    if (!puede) return undefined
+    if (!puede || huella(p) === guardada.current) return undefined
     setGuardado('Guardando…')
-    const t = setTimeout(() => {
-      const ahora = new Date().toISOString()
-      store.patch(p.id, (x) => {
-        const { ramas: _r, objetivoDetalle: _o, ...resto } = x
-        return { ...resto, ...p, at: x.at || p.at, updatedAt: ahora, by: myId || null }
-      })
-      setGuardado('Guardado')
-    }, 700)
+    const t = setTimeout(guardar, 700)
     return () => clearTimeout(t)
   }, [p]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Llegó por realtime una versión más nueva (otra pestaña guardó): si acá no hay cambios sin guardar, se
+  // toma ésa. Si los hay, el próximo guardado choca con la condición y recarga igual, sin pisar.
+  useEffect(() => {
+    if ((inicial.updatedAt || '') <= (version.current || '')) return
+    if (huella(pRef.current) === guardada.current) adoptar(inicial, true)
+  }, [inicial, adoptar])
+
+  // Al ocultar o cerrar la pestaña, o al volver a la lista, no esperar el debounce.
+  useEffect(() => {
+    if (!puede) return undefined
+    const ya = () => { if (huella(pRef.current) !== guardada.current) guardar() }
+    const onHide = () => { if (document.visibilityState === 'hidden') ya() }
+    window.addEventListener('pagehide', ya)
+    document.addEventListener('visibilitychange', onHide)
+    return () => { window.removeEventListener('pagehide', ya); document.removeEventListener('visibilitychange', onHide); ya() }
+  }, [puede, guardar])
   useEffect(() => { if (!aviso) return undefined; const t = setTimeout(() => setAviso(''), 3200); return () => clearTimeout(t) }, [aviso])
 
   const set = (k, v) => setB((x) => ({ ...x, [k]: v }))

@@ -30,6 +30,7 @@ import {
   PROJECT_STAGES, STAGE_GROUPS, stageMeta, projectStage, applyStage, stageIsRegression, isPaidStage,
 } from './lib/stages.js'
 import { annualInfo, partnerLine } from './lib/agreements.js'
+import { guardarSiNoCambio } from './lib/guardadoCondicional.js'
 import {
   STORE_LIST, STORE_STATES, STORE_FILTERS, isStoresFilter, storesFilterLabel, storesSummary, storesTitle,
   storeShortLine, storeActivityText, storesLine, applyStoreStatus, applyStoreDate, matchesStoresFilter, toDateInput, fromDateInput,
@@ -2244,6 +2245,26 @@ function useRowCollection({ table, normalize = (x) => x, seed = () => [], cacheK
     return saved
   }
 
+  // Editar sin pisar a nadie: escritura inmediata y condicional a que la fila siga en `esperado` (el
+  // updatedAt de la versión que tiene quien edita). Si otra pestaña la cambió, no escribe: deja la del
+  // server en local y la devuelve como { conflicto }. Sin red devuelve { error } y no deja nada pendiente
+  // (un pendiente se reescribiría a ciegas con el upsert de siempre).
+  const patchIf = async (id, fn, esperado) => {
+    if (bloqueado()) return { error: ERROR_SOLO_LECTURA }
+    const prev = itemsRef.current.find((x) => x.id === id)
+    if (!prev) return { borrada: true }
+    const item = normalize({ ...fn(prev), updatedAt: new Date().toISOString() })
+    const poner = (it) => applyLocal((cur) => cur.map((x) => (x.id === id ? it : x)))
+    if (!cloudEnabled) { poner(item); return { item } }
+    // Un guardado debounced viejo de esta fila escribiría a ciegas después: se descarta.
+    clearTimeout(timers.current.get(id)); timers.current.delete(id)
+    if (pending.current.delete(id)) syncSaving()
+    const r = await guardarSiNoCambio({ supabase, table, item, esperado })
+    if (r.ok) { poner(item); return { item } }
+    if (r.conflicto) { const s = normalize(r.conflicto); poner(s); return { conflicto: s } }
+    return r
+  }
+
   // Upsert por id (patch si existe, crea si no) — para los helpers "saveX".
   const upsert = (item) => (itemsRef.current.some((x) => x.id === item.id) ? patch(item.id, () => item) : create(item))
 
@@ -2274,7 +2295,7 @@ function useRowCollection({ table, normalize = (x) => x, seed = () => [], cacheK
     })
   }
 
-  return { items, ready, saving, create, patch, upsert, remove, mergeRemote }
+  return { items, ready, saving, create, patch, patchIf, upsert, remove, mergeRemote }
 }
 
 /* Normalizadores por colección — espejan lo que hacía migrate() cuando estas
