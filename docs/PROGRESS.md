@@ -107,7 +107,7 @@
 - Probado: `npm test` (278) y `npm run build`; navegador en modo local (orden de las secciones leído de la página, sin errores en consola).
 
 ## 2026-12-03 · Fase 2: "Cuándo se cobra" siempre a la vista (ajuste de las cuotas, pedido de Nacho)
-- Se sacan el botón gris "Dividir en cuotas" y los links "Agregar cuota" / "Quitar". Debajo del precio de cada fase hay un bloque **Cuándo se cobra** con **¿En cuántos pagos?** (1, 2, 3, 4 o 6): al elegir, el total se reparte en partes iguales, un pago por mes, y cada pago muestra su día (calendario y en texto: "Jue, 3 Dic, 2026") y su monto, editables.
+- Se sacan el botón gris "Dividir en cuotas" y los links "Agregar cuota" / "Quitar". Debajo del precio de cada fase hay un bloque **Cuándo se cobra** con **¿En cuántos pagos?** (1, 2, 3, 4, 5 o 6): al elegir, el total se reparte en partes iguales, un pago por mes, y cada pago muestra su día (calendario y en texto: "Jue, 3 Dic, 2026") y su monto, editables.
 - Con 1 pago la fila dice "Pago único" y tiene su día; el campo "Mes de la propuesta" desaparece porque el día lo reemplaza (lo ya cargado con sólo mes sigue contando en ese mes, y la fila avisa "Hoy cuenta en dic 2026: elegí el día"). Con 2 o más, el total es la suma; si se edita un monto y no llega al total repartido, la línea de abajo dice "faltan USD X" o "sobran USD X". Cambiar la cantidad de pagos vuelve a repartir y pisa los montos editados a mano.
 - Modelo: un pago único con día también se guarda en `cuotas` (`normalizarCuotas`); sin día manda `monto`/`mes`. Cada pago sigue contando en el mes de su día. Sin migración.
 - Probado: `npm test` (279) y `npm run build`; navegador en modo local a 1440 oscuro (2 → 3 → 1 → 2 pagos, editar una cuota y ver el aviso). Sin ver a 375 ni con datos reales.
