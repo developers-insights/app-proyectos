@@ -59,7 +59,7 @@ export const SECCIONES = {
  * tienen variantes: su sección guarda variante ''.
  */
 export const VARIANTES = {
-  'landing:hero': [{ key: 'centrado', label: 'Centrado' }, { key: 'partido', label: 'Con imagen al costado' }, { key: 'foto', label: 'Foto de fondo' }, { key: 'poster', label: 'Póster' }],
+  'landing:hero': [{ key: 'centrado', label: 'Centrado' }, { key: 'partido', label: 'Con imagen al costado' }, { key: 'foto', label: 'Foto de fondo' }, { key: 'poster', label: 'Póster' }, { key: 'atleta', label: 'Persona recortada' }],
   'landing:beneficios': [{ key: 'columnas', label: 'Columnas' }, { key: 'tarjetas', label: 'Tarjetas' }, { key: 'lista', label: 'Lista' }],
   'landing:pasos': [{ key: 'linea', label: 'En línea' }, { key: 'tarjetas', label: 'Tarjetas' }],
   'landing:destacado': [{ key: 'izquierda', label: 'Imagen a la izquierda' }, { key: 'derecha', label: 'Imagen a la derecha' }],
