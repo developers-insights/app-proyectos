@@ -274,7 +274,30 @@ function Poster({ s, set, setI, p, marca, ir, boton, app }) {
  * finito detrás, la persona recortada adelante (PNG sin fondo) y hasta tres datos chicos flotando. Abajo, la
  * bajada y los botones de las tiendas si la landing es de una app.
  */
-function Atleta({ s, set, setI, boton, app }) {
+/* Un celular con una pantalla de la app dibujada con los datos de la portada. */
+function Celular({ className, marca, children }) {
+  return (
+    <div className={`pc-l-cel ${className}`} aria-hidden="true">
+      <div className="pc-l-cel-pant">
+        <div className="pc-l-cel-top"><span>9:41</span><b>{marca.nombre || 'App'}</b></div>
+        {children}
+      </div>
+    </div>
+  )
+}
+
+function Dato({ s, x, setI, grande = false }) {
+  return (
+    <Item s={s} x={x}>
+      <div className={`pc-l-cel-dato${grande ? ' grande' : ''}`}>
+        <T as="strong" v={x.valor} on={(t) => setI(x)({ valor: t })} ph="00" />
+        <T as="small" v={x.titulo} on={(t) => setI(x)({ titulo: t })} ph="qué mide" />
+      </div>
+    </Item>
+  )
+}
+
+function Atleta({ s, set, setI, boton, app, marca }) {
   const ed = useEd()
   const ref = useRef(null)
   const url = useImagen(s.imagen)
@@ -297,10 +320,18 @@ function Atleta({ s, set, setI, boton, app }) {
         <T as="span" className="pc-l-atleta-eti" v={s.etiqueta} on={(t) => set({ etiqueta: t })} ph="palabra chica" />
         <T as="h1" className="pc-l-atleta-tit" v={s.titulo} on={(t) => set({ titulo: t })} ph="TÍTULO" />
         {url ? <img className="pc-l-atleta-img" src={url} alt="" /> : null}
-        <div className="pc-l-atleta-datos">
-          {s.items.slice(0, 3).map((x) => <Item key={x.id} s={s} x={x}><T v={x.titulo} on={(t) => setI(x)({ titulo: t })} ph="Dato" /></Item>)}
-          {ed.editar && ed.sel === s.id && s.items.length < 3 ? <MasItem s={s} texto={s.items.length ? '＋' : '＋ Datos flotando'} /> : null}
-        </div>
+        <Celular className="pc-l-cel-izq" marca={marca}>
+          <span className="pc-l-cel-eti">Regata en vivo</span>
+          <div className="pc-l-carriles">{[0.82, 0.64, 0.9, 0.5, 0.72, 0.58].map((k, i) => <i key={i} style={{ '--k': k, '--d': `${i * 0.7}s` }}><b /></i>)}</div>
+          {s.items[2] ? <Dato s={s} x={s.items[2]} setI={setI} /> : null}
+        </Celular>
+        <Celular className="pc-l-cel-der" marca={marca}>
+          <span className="pc-l-cel-eti"><em />En vivo</span>
+          {s.items[0] ? <Dato s={s} x={s.items[0]} setI={setI} grande /> : null}
+          {s.items[1] ? <Dato s={s} x={s.items[1]} setI={setI} /> : null}
+          <div className="pc-l-barras">{[40, 62, 55, 78, 70, 88, 66, 92, 74, 85].map((h, i) => <i key={i} style={{ height: `${h}%`, animationDelay: `${i * 0.12}s` }} />)}</div>
+        </Celular>
+        {ed.editar && ed.sel === s.id && s.items.length < 3 ? <div className="pc-l-atleta-mas"><MasItem s={s} texto="＋ Dato para las pantallas" /></div> : null}
         <div className="pc-l-atleta-pie">
           <T as="p" v={s.texto} on={(t) => set({ texto: t })} ph="Bajada corta" multi />
           {app
@@ -371,7 +402,7 @@ function Landing({ p, marca, logo }) {
         switch (s.tipo) {
           case 'hero': {
             if (v === 'poster') return <Poster key={s.id} s={s} set={set} setI={setI} p={p} marca={marca} ir={ir} boton={boton} app={esApp} />
-            if (v === 'atleta') return <Atleta key={s.id} s={s} set={set} setI={setI} boton={boton} app={esApp} />
+            if (v === 'atleta') return <Atleta key={s.id} s={s} set={set} setI={setI} boton={boton} app={esApp} marca={marca} />
             const segundo = p.secciones.find((x) => ['beneficios', 'destacado', 'pasos'].includes(x.tipo))
             return (
               <Sec key={s.id} s={s} tipo="landing" className={cls('pc-l-hero')}>
@@ -1088,17 +1119,35 @@ export const CSS_PIEZA = `
 .pc-l-atleta-eti{grid-row:1;justify-self:center;font:600 12px/1 var(--m-fuente);letter-spacing:.22em;text-transform:uppercase;color:rgba(255,255,255,.8)}
 .pc-l-atleta .pc-l-atleta-tit{grid-row:2;align-self:start;justify-self:center;z-index:0;margin:clamp(6px,3vh,40px) 0 0;font-family:var(--m-fuente-t);font-size:clamp(110px,24vw,380px);line-height:.8;font-weight:300;letter-spacing:-.05em;text-transform:uppercase;white-space:nowrap;text-align:center;background:linear-gradient(180deg,#fff 30%,rgba(255,255,255,.35) 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
 .pc-l-atleta-img{position:absolute;z-index:1;left:50%;bottom:clamp(96px,16%,170px);transform:translateX(-50%);width:min(980px,82%);height:auto;max-height:68%;object-fit:contain;object-position:center bottom;filter:drop-shadow(0 30px 40px rgba(0,0,0,.35));pointer-events:none}
-.pc-l-atleta-datos{position:absolute;inset:0;z-index:2;pointer-events:none}
-.pc-l-atleta-datos>*{position:absolute;pointer-events:auto;padding:10px 14px;border-radius:14px;background:rgba(255,255,255,.14);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:inset 0 0 0 1px rgba(255,255,255,.25);font:600 13px/1.3 var(--m-fuente);max-width:190px}
-.pc-l-atleta-datos>:nth-child(1){left:var(--pad);top:42%}
-.pc-l-atleta-datos>:nth-child(2){right:var(--pad);top:30%}
-.pc-l-atleta-datos>:nth-child(3){right:calc(var(--pad) + 40px);top:56%}
+.pc-l-cel{position:absolute;z-index:2;width:clamp(120px,13vw,190px);aspect-ratio:9/19;padding:7px;border-radius:30px;background:#0b0b0f;box-shadow:inset 0 0 0 1.5px #3a3a44,0 40px 70px -24px rgba(0,0,20,.6)}
+.pc-l-cel-pant{height:100%;border-radius:24px;overflow:hidden;display:flex;flex-direction:column;gap:10px;padding:10px 12px 12px;background:linear-gradient(180deg,#fff,#f1f3f8);color:#0b0b0f}
+.pc-l-cel-top{display:flex;justify-content:space-between;align-items:center;font:600 9px/1 var(--m-fuente);color:#6e6e73}
+.pc-l-cel-top b{font-weight:700;color:var(--m-pri)}
+.pc-l-cel-eti{display:flex;align-items:center;gap:6px;margin-top:4px;font:700 10px/1 var(--m-fuente);letter-spacing:.08em;text-transform:uppercase;color:#6e6e73}
+.pc-l-cel-eti em{width:7px;height:7px;border-radius:50%;background:#ff3b30;animation:pc-late 1.4s ease-in-out infinite}
+.pc-l-cel-dato{display:grid;gap:2px;padding:8px 10px;border-radius:12px;background:#fff;box-shadow:0 0 0 1px #e6e8ef}
+.pc-l-cel-dato strong{font:700 clamp(16px,1.6vw,22px)/1 var(--m-fuente-t);letter-spacing:-.03em;color:#0b0b0f}
+.pc-l-cel-dato.grande strong{font-size:clamp(26px,2.8vw,40px);color:var(--m-pri)}
+.pc-l-cel-dato small{font:600 9.5px/1.2 var(--m-fuente);color:#6e6e73}
+.pc-l-barras{margin-top:auto;height:24%;display:flex;align-items:flex-end;gap:3px}
+.pc-l-barras i{flex:1;border-radius:3px 3px 1px 1px;background:color-mix(in srgb,var(--m-pri) 75%,#fff);transform-origin:bottom;animation:pc-barra 1.6s ease-in-out infinite alternate}
+.pc-l-carriles{display:grid;gap:9px;margin:4px 0 auto}
+.pc-l-carriles i{position:relative;height:16px;border-radius:99px;background:#e6e8ef;overflow:hidden}
+.pc-l-carriles b{position:absolute;inset:0 auto 0 0;width:calc(var(--k) * 100%);border-radius:99px;background:linear-gradient(90deg,color-mix(in srgb,var(--m-pri) 25%,#fff),var(--m-pri));animation:pc-carril 3.2s ease-in-out var(--d) infinite alternate}
+.pc-l-carriles i:nth-child(3) b{background:linear-gradient(90deg,#ffd60a55,#ff9f0a)}
+.pc-l-cel-izq{left:calc(var(--pad) + 10px);top:24%;transform:rotate(-8deg)}
+.pc-l-cel-der{right:calc(var(--pad) + 10px);top:16%;transform:rotate(7deg)}
+.pc-l-atleta-mas{position:absolute;z-index:3;right:var(--pad);top:12px}
+@keyframes pc-barra{from{transform:scaleY(.55)}to{transform:scaleY(1)}}
+@keyframes pc-carril{from{transform:translateX(-14%)}to{transform:translateX(0)}}
+@keyframes pc-late{50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){.pc-l-barras i,.pc-l-carriles b,.pc-l-cel-eti em{animation:none}}
 .pc-l-atleta-pie{grid-row:3;z-index:3;display:flex;align-items:flex-end;justify-content:space-between;gap:24px;flex-wrap:wrap}
 .pc-l-atleta .pc-l-atleta-pie p{margin:0;max-width:420px;font:500 clamp(15px,1.4vw,19px)/1.4 var(--m-fuente);color:rgba(255,255,255,.88)}
 .pc-l-atleta-pie .pc-l-tiendas{margin-top:0}
 .pc-l-atleta-pie .pc-btn{background:#fff;color:#0b1a2e}
 .v-atleta .pc-l-foto-mini{top:auto;bottom:110px}
-@media (max-width:640px){.pc-l-atleta-datos>:nth-child(3){display:none}.pc-l-atleta-img{width:96%}}
+@media (max-width:640px){.pc-l-cel-izq{display:none}.pc-l-cel-der{width:110px;top:10%}.pc-l-atleta-img{width:96%}}
 .pc-l-logos{padding:clamp(28px,4vw,44px) var(--pad);display:grid;gap:18px;justify-items:center;border-block:1px solid var(--m-linea)}
 .pc-l-logos-t{font-size:12px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--m-tenue)}
 .pc-l-logos-fila{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:clamp(24px,5vw,64px)}
