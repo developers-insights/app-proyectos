@@ -184,7 +184,7 @@ function Panel({ b, set, setValor, sug, usados, elegido, colgar, usarObjetivo, p
         <label className="pz-f"><span>Por qué es seguro que funciona</span><input value={b.valor.certeza} onChange={(e) => setValor('certeza', e.target.value)} disabled={off} maxLength={160} /></label>
         <label className="pz-f"><span>En cuánto tiempo</span><input value={b.valor.tiempo} onChange={(e) => setValor('tiempo', e.target.value)} disabled={off} maxLength={120} placeholder="6 semanas" /></label>
         <label className="pz-f"><span>Su esfuerzo</span><input value={b.valor.esfuerzo} onChange={(e) => setValor('esfuerzo', e.target.value)} disabled={off} maxLength={160} /></label>
-        <label className="pz-f"><span>Próximo paso (última línea)</span><input value={b.cierre} onChange={(e) => set('cierre', e.target.value)} disabled={off} maxLength={160} placeholder={sug.siguientePaso} /></label>
+        <label className="pz-f"><span>Frase final (cierra la presentación)</span><input value={b.cierre} onChange={(e) => set('cierre', e.target.value)} disabled={off} maxLength={160} placeholder={sug.siguientePaso} /></label>
       </details>
     </aside>
   )
