@@ -15,10 +15,25 @@ const TIPOS = ['image/png', 'image/jpeg', 'image/webp', 'image/gif']
 const cargar = (src) => new Promise((ok, mal) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => mal(new Error('No se pudo leer la imagen.')); i.src = src })
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('')
 
-/** La achica a 1400 px de lado como mucho y la pasa a webp de menos de 1 MB. */
+/** true si es una WebP con animación (trae el bloque ANIM en la cabecera). */
+export async function esWebpAnimada(file) {
+  if (!file || file.type !== 'image/webp') return false
+  const b = new Uint8Array(await file.slice(0, 64).arrayBuffer())
+  const t = String.fromCharCode(...b)
+  return t.startsWith('RIFF') && t.slice(8, 12) === 'WEBP' && t.slice(12, 16) === 'VP8X' && (b[20] & 0x02) !== 0
+}
+
+/** La achica a 1400 px de lado como mucho y la pasa a webp de menos de 1 MB (las WebP animadas pasan tal cual). */
 export async function procesarImagen(file) {
   if (!file || !TIPOS.includes(file.type)) throw new Error('Tiene que ser PNG, JPG, WebP o GIF.')
   if (file.size > 15 * 1024 * 1024) throw new Error('La imagen pesa más de 15 MB.')
+  if (await esWebpAnimada(file)) {
+    // Una WebP animada (ej. una persona remando) se sube tal cual: pasarla por el canvas la dejaría quieta.
+    if (file.size > 950 * 1024) throw new Error('La animación pesa más de 950 KB. Achicala o acortala.')
+    const buf = await file.arrayBuffer()
+    const dataUrl = await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(file) })
+    return { blob: new Blob([buf], { type: 'image/webp' }), hash: hex(await crypto.subtle.digest('SHA-256', buf)), dataUrl }
+  }
   const src = URL.createObjectURL(file)
   try {
     const img = await cargar(src)
