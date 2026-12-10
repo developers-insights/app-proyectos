@@ -380,7 +380,7 @@ function Atleta({ s, set, setI, boton, app, marca }) {
     <Sec s={s} tipo="landing" className="pc-l-hero v-atleta">
       <div className="pc-l-atleta" ref={ref}>
         {fondo ? <div className="pc-l-atleta-fondo" style={{ backgroundImage: `url("${fondo}")` }} aria-hidden="true" /> : null}
-        {url ? <img className="pc-l-atleta-img" src={url} alt="" /> : null}
+        {url ? <><div className="pc-l-atleta-piso" aria-hidden="true" /><img className="pc-l-atleta-img" src={url} alt="" /><div className="pc-l-atleta-luz" aria-hidden="true" /></> : null}
         {fotos.length ? <>
           {fotos[1] ? <CelFoto s={s} x={fotos[1]} className="pc-l-cel-izq" /> : null}
           <CelFoto s={s} x={fotos[0]} className="pc-l-cel-der" />
@@ -1183,7 +1183,9 @@ export const CSS_PIEZA = `
 .pc-l-atleta .pc-l-atleta-tit{margin:0;font-family:var(--m-fuente-t);font-size:clamp(44px,6vw,92px);line-height:.98;font-weight:800;letter-spacing:-.035em;background:linear-gradient(180deg,#fff 45%,color-mix(in srgb,var(--m-pri) 45%,#fff) 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
 .pc-l-atleta .pc-l-atleta-txt p{margin:0;max-width:470px;font:500 clamp(16px,1.35vw,20px)/1.45 var(--m-fuente);color:rgba(255,255,255,.85)}
 .pc-l-atleta-txt .pc-btn{background:#fff;color:#0b1a2e}
-.pc-l-atleta-img{position:absolute;z-index:1;right:-2%;bottom:0;width:min(1000px,66%);height:auto;max-height:86%;object-fit:contain;object-position:right bottom;filter:drop-shadow(0 30px 40px rgba(0,0,0,.45));pointer-events:none}
+.pc-l-atleta-img{position:absolute;z-index:1;right:-2%;bottom:0;width:min(1000px,66%);height:auto;max-height:86%;object-fit:contain;object-position:right bottom;filter:brightness(.78) contrast(1.08) saturate(.85) drop-shadow(0 18px 22px rgba(0,0,0,.6));pointer-events:none}
+.pc-l-atleta-piso{position:absolute;z-index:1;right:4%;bottom:2%;width:min(820px,56%);height:70px;border-radius:50%;background:radial-gradient(closest-side,rgba(0,0,0,.65),rgba(0,0,0,0));pointer-events:none}
+.pc-l-atleta-luz{position:absolute;inset:0;z-index:2;pointer-events:none;background:linear-gradient(180deg,transparent 55%,rgba(4,9,20,.45) 100%),linear-gradient(90deg,transparent 40%,color-mix(in srgb,var(--m-pri) 22%,transparent) 100%);mix-blend-mode:multiply}
 .pc-l-cel{position:absolute;z-index:2;width:clamp(120px,13vw,190px);aspect-ratio:9/19;padding:7px;border-radius:30px;background:#0b0b0f;box-shadow:inset 0 0 0 1.5px #3a3a44,0 40px 70px -24px rgba(0,0,20,.6)}
 .pc-l-cel-pant{height:100%;border-radius:24px;overflow:hidden;display:flex;flex-direction:column;gap:10px;padding:10px 12px 12px;background:linear-gradient(180deg,#fff,#f1f3f8);color:#0b0b0f}
 .pc-l-cel-top{display:flex;justify-content:space-between;align-items:center;font:600 9px/1 var(--m-fuente);color:#6e6e73}
@@ -1201,7 +1203,7 @@ export const CSS_PIEZA = `
 .pc-l-carriles b{position:absolute;inset:0 auto 0 0;width:calc(var(--k) * 100%);border-radius:99px;background:linear-gradient(90deg,color-mix(in srgb,var(--m-pri) 25%,#fff),var(--m-pri));animation:pc-carril 3.2s ease-in-out var(--d) infinite alternate}
 .pc-l-carriles i:nth-child(3) b{background:linear-gradient(90deg,#ffd60a55,#ff9f0a)}
 .pc-l-cel-izq{left:calc(var(--pad) + 10px);top:24%;transform:rotate(-8deg)}
-.pc-l-vivo-cel.pc-l-cel.acostado{width:clamp(260px,26vw,390px);aspect-ratio:2.05;top:12%;right:calc(var(--pad) + 10px);transform:rotate(3deg);z-index:2}
+.pc-l-vivo-cel.pc-l-cel.acostado{width:clamp(260px,26vw,390px);aspect-ratio:2.05;top:12%;right:calc(var(--pad) + 10px);transform:rotate(3deg);z-index:3}
 .pc-l-vivo{display:flex;flex-direction:column;gap:5px;padding:7px 8px!important;border-radius:19px;background:linear-gradient(180deg,#eef2f7,#dfe6ee)!important;color:#0f1b2d;font-family:'SF Mono',ui-monospace,Menlo,Consolas,monospace}
 .pc-l-vivo-top{display:flex;align-items:center;gap:6px;font:600 clamp(7px,.62vw,9.5px)/1 var(--m-fuente);color:#55657a}
 .pc-l-vivo-top b{padding:3px 7px;border-radius:99px;background:#3ee66b;color:#06210f;font-weight:800}
