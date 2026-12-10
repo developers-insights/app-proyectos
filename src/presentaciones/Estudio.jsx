@@ -127,7 +127,7 @@ export default function Estudio({ nodo, marca, ver = false, guardada, cliente, r
       try {
         setAviso('Subiendo la imagen…')
         const ruta = await subir(file)
-        cambiar((p) => (iid ? cambiarItem(p, sid, iid, { imagen: ruta }) : cambiarSeccion(p, sid, { imagen: ruta })))
+        cambiar((p) => (iid === 'fondo' ? cambiarSeccion(p, sid, { fondo: ruta }) : iid ? cambiarItem(p, sid, iid, { imagen: ruta }) : cambiarSeccion(p, sid, { imagen: ruta })))
         setAviso('Imagen lista')
       } catch (e) { setAviso(e.message || 'No se pudo subir la imagen.') }
     },

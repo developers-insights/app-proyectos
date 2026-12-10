@@ -315,6 +315,20 @@ function CelFoto({ s, x, className }) {
   )
 }
 
+/* Botón del Estudio para poner o sacar la foto de fondo de la portada (un gimnasio, una casa...). */
+function SubirFondo({ s }) {
+  const ed = useEd()
+  const ref = useRef(null)
+  if (!ed.editar || ed.sel !== s.id) return null
+  return (
+    <>
+      <button type="button" className="pc-mas" onClick={(e) => { e.stopPropagation(); ref.current?.click() }}>🖼 {s.fondo ? 'Cambiar fondo' : 'Foto de fondo'}</button>
+      {s.fondo ? <button type="button" className="pc-mas" onClick={(e) => { e.stopPropagation(); ed.seccion(s.id, { fondo: '' }) }}>Sacar fondo</button> : null}
+      <input ref={ref} type="file" hidden accept="image/png,image/jpeg,image/webp" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) ed.subirImagen(s.id, f, 'fondo') }} />
+    </>
+  )
+}
+
 /* Botón del Estudio para subir una captura de la app: queda en el primer dato que no tiene. */
 function SubirCaptura({ s }) {
   const ed = useEd()
@@ -334,6 +348,7 @@ function Atleta({ s, set, setI, boton, app, marca }) {
   const ref = useRef(null)
   const url = useImagen(s.imagen)
   const fotos = s.items.filter((x) => x.imagen)
+  const fondo = useImagen(s.fondo)
   useEffect(() => {
     const el = ref.current
     const sc = el && el.closest('.pc-nav-in')
@@ -350,6 +365,7 @@ function Atleta({ s, set, setI, boton, app, marca }) {
   return (
     <Sec s={s} tipo="landing" className="pc-l-hero v-atleta">
       <div className="pc-l-atleta" ref={ref}>
+        {fondo ? <div className="pc-l-atleta-fondo" style={{ backgroundImage: `url("${fondo}")` }} aria-hidden="true" /> : null}
         <T as="span" className="pc-l-atleta-eti" v={s.etiqueta} on={(t) => set({ etiqueta: t })} ph="palabra chica" />
         <T as="h1" className="pc-l-atleta-tit" v={s.titulo} on={(t) => set({ titulo: t })} ph="TÍTULO" />
         {url ? <img className="pc-l-atleta-img" src={url} alt="" /> : null}
@@ -369,7 +385,7 @@ function Atleta({ s, set, setI, boton, app, marca }) {
           <div className="pc-l-barras">{[40, 62, 55, 78, 70, 88, 66, 92, 74, 85].map((h, i) => <i key={i} style={{ height: `${h}%`, animationDelay: `${i * 0.12}s` }} />)}</div>
         </Celular>
         </>}
-        {ed.editar && ed.sel === s.id ? <div className="pc-l-atleta-mas">{!fotos.length && s.items.length < 3 ? <MasItem s={s} texto="＋ Dato para las pantallas" /> : null}{fotos.length < 2 ? <SubirCaptura s={s} /> : null}</div> : null}
+        {ed.editar && ed.sel === s.id ? <div className="pc-l-atleta-mas">{!fotos.length && s.items.length < 3 ? <MasItem s={s} texto="＋ Dato para las pantallas" /> : null}{fotos.length < 2 ? <SubirCaptura s={s} /> : null}<SubirFondo s={s} /></div> : null}
         <div className="pc-l-atleta-pie">
           <T as="p" v={s.texto} on={(t) => set({ texto: t })} ph="Bajada corta" multi />
           {app
@@ -1154,6 +1170,8 @@ export const CSS_PIEZA = `
 .v-poster .pc-l-foto-mini{top:auto;bottom:90px}
 .pc-l-hero.v-atleta{display:block;padding:0}
 .pc-l-atleta{position:relative;min-height:var(--alto,620px);display:grid;grid-template-rows:auto 1fr auto;padding:26px var(--pad) 30px;color:#fff;overflow:hidden;isolation:isolate;background:radial-gradient(80% 60% at 50% 38%,color-mix(in srgb,var(--m-pri) 78%,#fff) 0%,var(--m-pri) 48%,color-mix(in srgb,var(--m-pri) 55%,#000) 100%)}
+.pc-l-atleta-fondo{position:absolute;inset:0;z-index:-1;background:center/cover no-repeat;pointer-events:none}
+.pc-l-atleta-fondo::after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,color-mix(in srgb,var(--m-pri) 45%,rgba(0,0,0,.5)) 0%,rgba(0,0,0,.2) 45%,rgba(0,0,0,.72) 100%)}
 .pc-l-atleta-eti{grid-row:1;justify-self:center;font:600 12px/1 var(--m-fuente);letter-spacing:.22em;text-transform:uppercase;color:rgba(255,255,255,.8)}
 .pc-l-atleta .pc-l-atleta-tit{grid-row:2;align-self:start;justify-self:center;z-index:0;margin:clamp(6px,3vh,40px) 0 0;font-family:var(--m-fuente-t);font-size:clamp(110px,24vw,380px);line-height:.8;font-weight:300;letter-spacing:-.05em;text-transform:uppercase;white-space:nowrap;text-align:center;background:linear-gradient(180deg,#fff 30%,rgba(255,255,255,.35) 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
 .pc-l-atleta-img{position:absolute;z-index:1;left:50%;bottom:clamp(96px,16%,170px);transform:translateX(-50%);width:min(980px,82%);height:auto;max-height:68%;object-fit:contain;object-position:center bottom;filter:drop-shadow(0 30px 40px rgba(0,0,0,.35));pointer-events:none}

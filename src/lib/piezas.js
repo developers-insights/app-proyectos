@@ -106,6 +106,7 @@ function normalizarSeccion(s, tipoPieza) {
     texto: clip(s.texto, 700),
     boton: clip(s.boton, 40),
     imagen: imagenOk(s.imagen),
+    ...(imagenOk(s.fondo) ? { fondo: imagenOk(s.fondo) } : {}),
     items: (Array.isArray(s.items) ? s.items : []).map(normalizarItem).filter(Boolean).slice(0, MAX_ITEMS),
   }
 }
