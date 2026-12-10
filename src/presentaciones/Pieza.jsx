@@ -274,29 +274,6 @@ function Poster({ s, set, setI, p, marca, ir, boton, app }) {
  * finito detrás, la persona recortada adelante (PNG sin fondo) y hasta tres datos chicos flotando. Abajo, la
  * bajada y los botones de las tiendas si la landing es de una app.
  */
-/* Un celular con una pantalla de la app dibujada con los datos de la portada. */
-function Celular({ className, marca, children }) {
-  return (
-    <div className={`pc-l-cel ${className}`} aria-hidden="true">
-      <div className="pc-l-cel-pant">
-        <div className="pc-l-cel-top"><span>9:41</span><b>{marca.nombre || 'App'}</b></div>
-        {children}
-      </div>
-    </div>
-  )
-}
-
-function Dato({ s, x, setI, grande = false }) {
-  return (
-    <Item s={s} x={x}>
-      <div className={`pc-l-cel-dato${grande ? ' grande' : ''}`}>
-        <T as="strong" v={x.valor} on={(t) => setI(x)({ valor: t })} ph="00" />
-        <T as="small" v={x.titulo} on={(t) => setI(x)({ titulo: t })} ph="qué mide" />
-      </div>
-    </Item>
-  )
-}
-
 /* Un celular acostado con una captura real de la app (la imagen de un dato). En el Estudio, tocarlo la cambia. */
 function CelFoto({ s, x, className }) {
   const ed = useEd()
@@ -311,6 +288,43 @@ function CelFoto({ s, x, className }) {
         <button type="button" className="pc-img-x" onClick={(e) => { e.stopPropagation(); ed.item(s.id, x.id, { imagen: '' }) }} aria-label="Sacar la captura">✕</button>
         <input ref={ref} type="file" hidden accept="image/png,image/jpeg,image/webp" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) ed.subirImagen(s.id, f, x.id) }} />
       </> : null}
+    </div>
+  )
+}
+
+/*
+ * Un celular acostado con la pantalla de la app en vivo (como la app real de remo): cada palada baja los
+ * metros, cambia el ritmo y lo marca. El ciclo dura lo mismo que una remada de la animación (1,87 s).
+ */
+const PALADA_MS = 1867
+const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
+function EnVivo() {
+  const [n, setN] = useState(0)
+  const [seg, setSeg] = useState(13)
+  useEffect(() => {
+    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return undefined
+    const a = setInterval(() => setN((x) => x + 1), PALADA_MS)
+    const b = setInterval(() => setSeg((x) => x + 1), 1000)
+    return () => { clearInterval(a); clearInterval(b) }
+  }, [])
+  const ritmos = [116, 115, 116, 117, 115, 114, 116, 115]
+  const r = ritmos[n % ritmos.length]
+  const metros = 500 - ((n * 9) % 500)
+  const adelante = (2.5 + (n % 12) * 0.2).toFixed(1).replace('.', ',')
+  const prom = 115 + ((n * 3) % 7) / 10
+  return (
+    <div className="pc-l-cel acostado pc-l-cel-der pc-l-vivo-cel" aria-hidden="true">
+      <div className="pc-l-cel-pant pc-l-vivo">
+        <div className="pc-l-vivo-top"><b>▲ {adelante} s adelante</b><span>vs. tu mejor remada</span><i>● En vivo</i></div>
+        <div className="pc-l-vivo-grid">
+          <div className="pc-l-vivo-c"><strong key={`m${n}`} className="tic">{metros}</strong><small>metros</small></div>
+          <div className="pc-l-vivo-c grande"><em>▲ MÁS RÁPIDO</em><strong key={`r${n}`} className="late">{mmss(r)}</strong>
+            <div className="pc-l-vivo-pie"><span><b>{mmss(prom)}.{Math.round((prom % 1) * 10) % 10}</b><small>prom. /500 m</small></span><span><b>{mmss(seg)}</b><small>tiempo</small></span></div></div>
+          <div className="pc-l-vivo-c"><strong>{n % 5 === 4 ? 21 : 20}</strong><small>paladas/min</small></div>
+          <div className="pc-l-vivo-c"><strong>{mmss(r)}.{n % 10}</strong><small>ritmo</small></div>
+          <div className="pc-l-vivo-c"><strong>117</strong><small>resistencia</small></div>
+        </div>
+      </div>
     </div>
   )
 }
@@ -366,30 +380,20 @@ function Atleta({ s, set, setI, boton, app, marca }) {
     <Sec s={s} tipo="landing" className="pc-l-hero v-atleta">
       <div className="pc-l-atleta" ref={ref}>
         {fondo ? <div className="pc-l-atleta-fondo" style={{ backgroundImage: `url("${fondo}")` }} aria-hidden="true" /> : null}
-        <T as="span" className="pc-l-atleta-eti" v={s.etiqueta} on={(t) => set({ etiqueta: t })} ph="palabra chica" />
-        <T as="h1" className="pc-l-atleta-tit" v={s.titulo} on={(t) => set({ titulo: t })} ph="TÍTULO" />
-        {url ? <img className="pc-l-atleta-img" src={url} alt="" /> : null}
+        {url ? <><div className="pc-l-atleta-piso" aria-hidden="true" /><img className="pc-l-atleta-img" src={url} alt="" /><div className="pc-l-atleta-luz" aria-hidden="true" /></> : null}
         {fotos.length ? <>
           {fotos[1] ? <CelFoto s={s} x={fotos[1]} className="pc-l-cel-izq" /> : null}
           <CelFoto s={s} x={fotos[0]} className="pc-l-cel-der" />
         </> : <>
-        <Celular className="pc-l-cel-izq" marca={marca}>
-          <span className="pc-l-cel-eti">Regata en vivo</span>
-          <div className="pc-l-carriles">{[0.82, 0.64, 0.9, 0.5, 0.72, 0.58].map((k, i) => <i key={i} style={{ '--k': k, '--d': `${i * 0.7}s` }}><b /></i>)}</div>
-          {s.items[2] ? <Dato s={s} x={s.items[2]} setI={setI} /> : null}
-        </Celular>
-        <Celular className="pc-l-cel-der" marca={marca}>
-          <span className="pc-l-cel-eti"><em />En vivo</span>
-          {s.items[0] ? <Dato s={s} x={s.items[0]} setI={setI} grande /> : null}
-          {s.items[1] ? <Dato s={s} x={s.items[1]} setI={setI} /> : null}
-          <div className="pc-l-barras">{[40, 62, 55, 78, 70, 88, 66, 92, 74, 85].map((h, i) => <i key={i} style={{ height: `${h}%`, animationDelay: `${i * 0.12}s` }} />)}</div>
-        </Celular>
+        <EnVivo />
         </>}
-        {ed.editar && ed.sel === s.id ? <div className="pc-l-atleta-mas">{!fotos.length && s.items.length < 3 ? <MasItem s={s} texto="＋ Dato para las pantallas" /> : null}{fotos.length < 2 ? <SubirCaptura s={s} /> : null}<SubirFondo s={s} /></div> : null}
-        <div className="pc-l-atleta-pie">
+        {ed.editar && ed.sel === s.id ? <div className="pc-l-atleta-mas">{fotos.length < 2 ? <SubirCaptura s={s} /> : null}<SubirFondo s={s} /></div> : null}
+        <div className="pc-l-atleta-txt">
+          <T as="span" className="pc-l-atleta-eti" v={s.etiqueta} on={(t) => set({ etiqueta: t })} ph="Palabras chicas" />
+          <T as="h1" className="pc-l-atleta-tit" v={s.titulo} on={(t) => set({ titulo: t })} ph="Título" />
           <T as="p" v={s.texto} on={(t) => set({ texto: t })} ph="Bajada corta" multi />
           {app
-            ? <Tiendas onClick={boton('cta')} />
+            ? <Tiendas onClick={boton('cta')} className="claras" />
             : (s.boton || (ed.editar && ed.sel === s.id) ? <button type="button" className="pc-btn grande" onClick={boton('cta', 'precios', 'contacto')}><T v={s.boton} on={(t) => set({ boton: t })} ph="Botón (opcional)" /></button> : null)}
         </div>
         {ed.editar ? <Img s={s} className="pc-l-foto-mini" /> : null}
@@ -399,11 +403,12 @@ function Atleta({ s, set, setI, boton, app, marca }) {
 }
 
 /* Los botones de App Store y Google Play (landings de una app). */
+const LOGO_APPLE = 'M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701'
 function Tiendas({ onClick, className = '' }) {
   return (
     <div className={`pc-l-tiendas ${className}`}>
-      <button type="button" className="pc-l-tienda" onClick={onClick}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.4 12.6c0-2.3 1.9-3.4 2-3.5-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.1-2.8.9-3.5.9s-1.9-.9-3.1-.8c-1.6 0-3 .9-3.8 2.3-1.6 2.8-.4 7 1.2 9.3.8 1.1 1.7 2.4 2.9 2.3 1.2 0 1.6-.7 3-.7s1.8.7 3 .7c1.3 0 2.1-1.1 2.8-2.3.9-1.3 1.3-2.6 1.3-2.6s-2.4-1-2.4-3.8zM14.1 5.8c.6-.8 1.1-1.9 1-3-.9 0-2.1.6-2.7 1.4-.6.7-1.1 1.8-1 2.9 1 .1 2.1-.5 2.7-1.3z" fill="currentColor"/></svg><span><small>Descargala en</small>App Store</span></button>
-      <button type="button" className="pc-l-tienda" onClick={onClick}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 2.8v18.4c0 .4.4.6.7.4l15.6-9.2c.3-.2.3-.6 0-.8L4.7 2.4c-.3-.2-.7 0-.7.4z" fill="currentColor"/></svg><span><small>Disponible en</small>Google Play</span></button>
+      <button type="button" className="pc-l-tienda" onClick={onClick}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={LOGO_APPLE} fill="currentColor" /></svg><span><small>Descargalo en</small>App Store</span></button>
+      <button type="button" className="pc-l-tienda" onClick={onClick}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.6 1.8C3.2 2.1 3 2.5 3 3v17.9c0 .5.2.9.6 1.1l9.9-10.1z" fill="#4285F4" /><path d="M3.6 1.8l9.9 10.1 3.1-3.1L5 2.1c-.5-.3-1-.4-1.4-.3z" fill="#34A853" /><path d="M3.6 22l9.9-10.1 3.1 3.1L5 21.7c-.5.3-1 .4-1.4.3z" fill="#EA4335" /><path d="M16.6 8.8l-3.1 3.1 3.1 3.1 3.6-2.1c1-.6 1-1.4 0-2z" fill="#FBBC04" /></svg><span><small>Disponible en</small>Google Play</span></button>
     </div>
   )
 }
@@ -415,7 +420,7 @@ function Entrar({ marca, cerrar, tocar }) {
     <div className="pc-l-entrar" onClick={(e) => e.stopPropagation()}>
       <b>Entrá con tu cuenta de {marca.nombre || 'la app'}</b>
       <small>La misma de la app: tus estadísticas, tu historial y tu gente, también en la web.</small>
-      <button type="button" className="pc-l-entrar-b negro" onClick={ok}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.4 12.6c0-2.3 1.9-3.4 2-3.5-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.1-2.8.9-3.5.9s-1.9-.9-3.1-.8c-1.6 0-3 .9-3.8 2.3-1.6 2.8-.4 7 1.2 9.3.8 1.1 1.7 2.4 2.9 2.3 1.2 0 1.6-.7 3-.7s1.8.7 3 .7c1.3 0 2.1-1.1 2.8-2.3.9-1.3 1.3-2.6 1.3-2.6s-2.4-1-2.4-3.8zM14.1 5.8c.6-.8 1.1-1.9 1-3-.9 0-2.1.6-2.7 1.4-.6.7-1.1 1.8-1 2.9 1 .1 2.1-.5 2.7-1.3z" fill="currentColor"/></svg>Continuar con Apple</button>
+      <button type="button" className="pc-l-entrar-b negro" onClick={ok}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={LOGO_APPLE} fill="currentColor" /></svg>Continuar con Apple</button>
       <button type="button" className="pc-l-entrar-b" onClick={ok}><b className="pc-l-g">G</b>Continuar con Google</button>
       <span className="pc-l-entrar-o">o</span>
       <span className="pc-l-input">tu@email.com</span>
@@ -442,7 +447,7 @@ function Landing({ p, marca, logo }) {
   return (
     <div className="pc-landing" ref={ref}>
       <header className="pc-l-nav">
-        <Logo logo={logo} nombre={marca.nombre} />
+        <span className="pc-l-marca"><Logo logo={logo} nombre={marca.nombre} />{logo && marca.nombre ? <b>{marca.nombre}</b> : null}</span>
         <nav>{links.map((s) => <a key={s.id} onClick={() => !ed.editar && scrollDentro(ref.current?.querySelector(`[data-sec="${s.id}"]`))}>{s.etiqueta || s.titulo || labelSeccion('landing', s.tipo)}</a>)}</nav>
         {esApp ? <button type="button" className="pc-l-login" onClick={ed.editar ? undefined : () => setEntrar((x) => !x)}>Entrar</button> : null}
         <button type="button" className="pc-btn chico" onClick={boton('cta', 'contacto', 'precios')}>{(() => { const c = p.secciones.find((s) => s.tipo === 'cta') || {}; return c.variante === 'app' ? 'Descargar la app' : c.boton || 'Empezar' })()}</button>
@@ -1106,6 +1111,8 @@ export const CSS_PIEZA = `
 
 .pc-landing{min-height:100%;background:var(--m-fondo);--pad:max(clamp(20px,6vw,80px),calc((100% - 1100px) / 2))}
 .pc-l-nav{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:24px;padding:14px var(--pad);background:color-mix(in srgb,var(--m-fondo) 82%,transparent);backdrop-filter:saturate(1.6) blur(14px);border-bottom:1px solid color-mix(in srgb,var(--m-linea) 70%,transparent)}
+.pc-l-marca{display:inline-flex;align-items:center;gap:10px}
+.pc-l-marca>b{font:800 19px/1 var(--m-fuente-t);letter-spacing:-.02em;color:var(--m-texto)}
 .pc-l-nav nav{flex:1;display:flex;gap:26px;justify-content:center}
 .pc-l-nav nav a{font-size:13.5px;color:var(--m-tenue);cursor:pointer;transition:color .2s}
 .pc-l-nav nav a:hover{color:var(--m-texto)}
@@ -1169,12 +1176,18 @@ export const CSS_PIEZA = `
 .pc-l-nums-p button:hover,.pc-l-barra>button:hover{color:var(--m-pri)}
 .v-poster .pc-l-foto-mini{top:auto;bottom:90px}
 .pc-l-hero.v-atleta{display:block;padding:0}
-.pc-l-atleta{position:relative;min-height:var(--alto,620px);display:grid;grid-template-rows:auto 1fr auto;padding:26px var(--pad) 30px;color:#fff;overflow:hidden;isolation:isolate;background:radial-gradient(80% 60% at 50% 38%,color-mix(in srgb,var(--m-pri) 78%,#fff) 0%,var(--m-pri) 48%,color-mix(in srgb,var(--m-pri) 55%,#000) 100%)}
+.pc-l-atleta{position:relative;min-height:var(--alto,620px);display:flex;align-items:center;padding:40px var(--pad) 48px;color:#fff;overflow:hidden;isolation:isolate;background:radial-gradient(80% 60% at 60% 40%,color-mix(in srgb,var(--m-pri) 70%,#000) 0%,color-mix(in srgb,var(--m-pri) 35%,#05080f) 100%)}
 .pc-l-atleta-fondo{position:absolute;inset:0;z-index:-1;background:center/cover no-repeat;pointer-events:none}
-.pc-l-atleta-fondo::after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,color-mix(in srgb,var(--m-pri) 45%,rgba(0,0,0,.5)) 0%,rgba(0,0,0,.2) 45%,rgba(0,0,0,.72) 100%)}
-.pc-l-atleta-eti{grid-row:1;justify-self:center;font:600 12px/1 var(--m-fuente);letter-spacing:.22em;text-transform:uppercase;color:rgba(255,255,255,.8)}
-.pc-l-atleta .pc-l-atleta-tit{grid-row:2;align-self:start;justify-self:center;z-index:0;margin:clamp(6px,3vh,40px) 0 0;font-family:var(--m-fuente-t);font-size:clamp(110px,24vw,380px);line-height:.8;font-weight:300;letter-spacing:-.05em;text-transform:uppercase;white-space:nowrap;text-align:center;background:linear-gradient(180deg,#fff 30%,rgba(255,255,255,.35) 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
-.pc-l-atleta-img{position:absolute;z-index:1;left:50%;bottom:clamp(96px,16%,170px);transform:translateX(-50%);width:min(980px,82%);height:auto;max-height:68%;object-fit:contain;object-position:center bottom;filter:drop-shadow(0 30px 40px rgba(0,0,0,.35));pointer-events:none}
+.pc-l-atleta-fondo::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,rgba(4,9,20,.9) 0%,rgba(4,9,20,.65) 38%,rgba(4,9,20,.15) 70%,rgba(4,9,20,.35) 100%),linear-gradient(180deg,color-mix(in srgb,var(--m-pri) 25%,transparent) 0%,transparent 40%,rgba(0,0,0,.55) 100%)}
+.pc-l-atleta-eti{display:flex;align-items:center;gap:14px;font:700 clamp(11px,.9vw,13px)/1 var(--m-fuente);letter-spacing:.24em;text-transform:uppercase;color:rgba(255,255,255,.88)}
+.pc-l-atleta-eti::before{content:'';width:40px;height:3px;border-radius:2px;background:var(--m-pri)}
+.pc-l-atleta-txt{position:relative;z-index:3;display:flex;flex-direction:column;align-items:flex-start;gap:clamp(14px,2vh,22px);max-width:min(560px,46%)}
+.pc-l-atleta .pc-l-atleta-tit{margin:0;font-family:var(--m-fuente-t);font-size:clamp(44px,6vw,92px);line-height:.98;font-weight:800;letter-spacing:-.035em;background:linear-gradient(180deg,#fff 45%,color-mix(in srgb,var(--m-pri) 45%,#fff) 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+.pc-l-atleta .pc-l-atleta-txt p{margin:0;max-width:470px;font:500 clamp(16px,1.35vw,20px)/1.45 var(--m-fuente);color:rgba(255,255,255,.85)}
+.pc-l-atleta-txt .pc-btn{background:#fff;color:#0b1a2e}
+.pc-l-atleta-img{position:absolute;z-index:1;right:-2%;bottom:0;width:min(1000px,66%);height:auto;max-height:86%;object-fit:contain;object-position:right bottom;filter:brightness(.78) contrast(1.08) saturate(.85) drop-shadow(0 18px 22px rgba(0,0,0,.6));pointer-events:none}
+.pc-l-atleta-piso{position:absolute;z-index:1;right:4%;bottom:2%;width:min(820px,56%);height:70px;border-radius:50%;background:radial-gradient(closest-side,rgba(0,0,0,.65),rgba(0,0,0,0));pointer-events:none}
+.pc-l-atleta-luz{position:absolute;inset:0;z-index:2;pointer-events:none;background:linear-gradient(180deg,transparent 55%,rgba(4,9,20,.45) 100%),linear-gradient(90deg,transparent 40%,color-mix(in srgb,var(--m-pri) 22%,transparent) 100%);mix-blend-mode:multiply}
 .pc-l-cel{position:absolute;z-index:2;width:clamp(120px,13vw,190px);aspect-ratio:9/19;padding:7px;border-radius:30px;background:#0b0b0f;box-shadow:inset 0 0 0 1.5px #3a3a44,0 40px 70px -24px rgba(0,0,20,.6)}
 .pc-l-cel-pant{height:100%;border-radius:24px;overflow:hidden;display:flex;flex-direction:column;gap:10px;padding:10px 12px 12px;background:linear-gradient(180deg,#fff,#f1f3f8);color:#0b0b0f}
 .pc-l-cel-top{display:flex;justify-content:space-between;align-items:center;font:600 9px/1 var(--m-fuente);color:#6e6e73}
@@ -1192,6 +1205,28 @@ export const CSS_PIEZA = `
 .pc-l-carriles b{position:absolute;inset:0 auto 0 0;width:calc(var(--k) * 100%);border-radius:99px;background:linear-gradient(90deg,color-mix(in srgb,var(--m-pri) 25%,#fff),var(--m-pri));animation:pc-carril 3.2s ease-in-out var(--d) infinite alternate}
 .pc-l-carriles i:nth-child(3) b{background:linear-gradient(90deg,#ffd60a55,#ff9f0a)}
 .pc-l-cel-izq{left:calc(var(--pad) + 10px);top:24%;transform:rotate(-8deg)}
+.pc-l-vivo-cel.pc-l-cel.acostado{width:clamp(260px,26vw,390px);aspect-ratio:2.05;top:12%;right:calc(var(--pad) + 10px);transform:rotate(3deg);z-index:3}
+.pc-l-vivo{display:flex;flex-direction:column;gap:5px;padding:7px 8px!important;border-radius:19px;background:linear-gradient(180deg,#eef2f7,#dfe6ee)!important;color:#0f1b2d;font-family:'SF Mono',ui-monospace,Menlo,Consolas,monospace}
+.pc-l-vivo-top{display:flex;align-items:center;gap:6px;font:600 clamp(7px,.62vw,9.5px)/1 var(--m-fuente);color:#55657a}
+.pc-l-vivo-top b{padding:3px 7px;border-radius:99px;background:#3ee66b;color:#06210f;font-weight:800}
+.pc-l-vivo-top i{margin-left:auto;font-style:normal;color:#e5484d;animation:pc-late 1.4s ease-in-out infinite}
+.pc-l-vivo-grid{flex:1;display:grid;grid-template-columns:1fr 1.7fr 1fr;grid-template-rows:1fr 1fr;gap:5px}
+.pc-l-vivo-c{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border-radius:9px;background:rgba(255,255,255,.55);box-shadow:inset 0 0 0 1px rgba(15,27,45,.08)}
+.pc-l-vivo-c strong{font-size:clamp(12px,1.3vw,19px);font-weight:700;letter-spacing:-.02em;line-height:1}
+.pc-l-vivo-c small{font:500 clamp(6px,.55vw,8.5px)/1 var(--m-fuente);color:#6b7a8d}
+.pc-l-vivo-c.grande{grid-column:2;grid-row:1 / span 2;justify-content:space-between;padding:6px 6px 5px}
+.pc-l-vivo-c.grande>strong{font-size:clamp(30px,3.5vw,52px);color:#3ee66b;-webkit-text-stroke:1.5px #0d3a1c;letter-spacing:-.04em}
+.pc-l-vivo-c.grande>em{font:800 clamp(6px,.55vw,8px)/1 var(--m-fuente);font-style:normal;padding:3px 6px;border-radius:99px;background:#3ee66b;color:#06210f}
+.pc-l-vivo-pie{display:grid;grid-template-columns:1fr 1fr;width:100%;border-top:1px solid rgba(15,27,45,.1);padding-top:4px}
+.pc-l-vivo-pie span{display:flex;flex-direction:column;align-items:center;gap:2px}
+.pc-l-vivo-pie span+span{border-left:1px solid rgba(15,27,45,.1)}
+.pc-l-vivo-pie b{font-size:clamp(10px,1vw,15px)}
+.pc-l-vivo-pie small{font:500 clamp(6px,.5vw,8px)/1 var(--m-fuente);color:#6b7a8d}
+.pc-l-vivo .late{animation:pc-palada .5s ease-out}
+.pc-l-vivo .tic{animation:pc-tic .4s ease-out}
+@keyframes pc-palada{0%{transform:scale(1.12)}100%{transform:scale(1)}}
+@keyframes pc-tic{0%{color:#1a7f3c}100%{color:inherit}}
+@media (prefers-reduced-motion:reduce){.pc-l-vivo .late,.pc-l-vivo .tic,.pc-l-vivo-top i{animation:none}}
 .pc-l-cel.acostado{width:clamp(200px,20vw,320px);aspect-ratio:1248/576;padding:6px;border-radius:24px}
 .pc-l-cel.acostado .pc-l-cel-pant.foto{padding:0;border-radius:19px;background:#e9eef4 center/cover no-repeat}
 .pc-l-cel.acostado.pc-l-cel-izq{left:calc(var(--pad) - 24px);top:auto;bottom:clamp(150px,24%,230px);transform:rotate(-5deg)}
@@ -1204,12 +1239,8 @@ export const CSS_PIEZA = `
 @keyframes pc-carril{from{transform:translateX(-14%)}to{transform:translateX(0)}}
 @keyframes pc-late{50%{opacity:.25}}
 @media (prefers-reduced-motion:reduce){.pc-l-barras i,.pc-l-carriles b,.pc-l-cel-eti em{animation:none}}
-.pc-l-atleta-pie{grid-row:3;z-index:3;display:flex;align-items:flex-end;justify-content:space-between;gap:24px;flex-wrap:wrap}
-.pc-l-atleta .pc-l-atleta-pie p{margin:0;max-width:420px;font:500 clamp(15px,1.4vw,19px)/1.4 var(--m-fuente);color:rgba(255,255,255,.88)}
-.pc-l-atleta-pie .pc-l-tiendas{margin-top:0}
-.pc-l-atleta-pie .pc-btn{background:#fff;color:#0b1a2e}
 .v-atleta .pc-l-foto-mini{top:auto;bottom:110px}
-@media (max-width:640px){.pc-l-cel-izq{display:none}.pc-l-cel-der{width:110px;top:10%}.pc-l-cel.acostado.pc-l-cel-der{width:200px}.pc-l-atleta-img{width:96%}}
+@media (max-width:640px){.pc-l-atleta{flex-direction:column;align-items:flex-start;justify-content:flex-start}.pc-l-atleta-txt{max-width:100%}.pc-l-atleta-img{width:110%;right:-20%;max-height:46%}.pc-l-vivo-cel.pc-l-cel.acostado{top:auto;bottom:40%;width:220px}.pc-l-cel-izq{display:none}.pc-l-cel-der{width:110px;top:10%}.pc-l-cel.acostado.pc-l-cel-der{width:200px}.pc-l-atleta-img{width:96%}}
 .pc-l-logos{padding:clamp(28px,4vw,44px) var(--pad);display:grid;gap:18px;justify-items:center;border-block:1px solid var(--m-linea)}
 .pc-l-logos-t{font-size:12px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--m-tenue)}
 .pc-l-logos-fila{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:clamp(24px,5vw,64px)}
@@ -1321,6 +1352,8 @@ export const CSS_PIEZA = `
 .pc-l-tienda:hover{transform:translateY(-1px)}
 .pc-l-tienda svg{width:24px;height:24px}
 .pc-l-tienda span{display:grid;font-size:17px;font-weight:620;letter-spacing:-.01em;line-height:1.1}
+.pc-l-tiendas.claras{justify-content:flex-start;margin-top:6px}
+.pc-l-tiendas.claras .pc-l-tienda{background:#fff;color:#0b0b0d;box-shadow:0 10px 30px -12px rgba(0,0,0,.6)}
 .pc-l-tienda small{font-size:10.5px;font-weight:500;opacity:.8;letter-spacing:.01em}
 .pc-l-cta.v-app{background:linear-gradient(180deg,var(--m-fondo),color-mix(in srgb,var(--m-pri) 9%,var(--m-fondo)))}
 .pc-l-pie{display:flex;justify-content:space-between;align-items:center;padding:32px var(--pad);border-top:1px solid var(--m-linea);color:var(--m-tenue);font-size:13px}
