@@ -44,17 +44,12 @@ const CSS = `
 @media (prefers-reduced-motion: reduce){.ck-sw,.ck-sw::after,.ck-seg button{transition:none}.ck-sw:active::after{width:18px}}
 `
 
-/* Sólo existe para el mail de Manuel: para el resto no se monta nada (ni los estilos). */
+/* El interruptor lo ve todo el equipo; desde qué número contesta, sólo Manuel. */
 export default function ClarityControl({ project, patch }) {
-  const { sessionEmail } = useApp()
-  if (!esAdminClarity(sessionEmail)) return null
-  return <ClarityBody project={project} patch={patch} />
-}
-
-function ClarityBody({ project, patch }) {
-  const { supabase } = useApp()
+  const { supabase, sessionEmail } = useApp()
+  const admin = esAdminClarity(sessionEmail)
   const on = clarityOn(project)
-  const { grupo, listo } = useGrupoClarity(supabase, project.id, true)
+  const { grupo, listo } = useGrupoClarity(supabase, project.id, admin)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const liveRef = useRef(project)
@@ -89,9 +84,9 @@ function ClarityBody({ project, patch }) {
   const inst = instanciaDe(grupo?.clarity_instancia)
   const sinEfecto = !on && claritySinEfecto(project)
   const desc = on
-    ? (claritySinEfecto(project) ? 'Está marcado, pero en esta etapa AutoDev no lo toma.' : 'Está en AutoDev. Espera tu OK en el panel para arrancar.')
+    ? (claritySinEfecto(project) ? 'Está marcado, pero en esta etapa AutoDev no lo toma.' : 'Está en AutoDev. Falta el OK en el panel para arrancar.')
     : sinEfecto ? 'En esta etapa AutoDev no lo toma, aunque lo prendas.'
-    : 'Prendelo para sumarlo a AutoDev. Queda esperando tu OK en el panel.'
+    : 'Prendelo para sumarlo a AutoDev. Después se le da el OK en el panel.'
 
   return (
     <div className="ck">
@@ -105,7 +100,7 @@ function ClarityBody({ project, patch }) {
         </div>
         <span id="ck-d" className="ck-d" data-tone={on && claritySinEfecto(project) ? 'warn' : undefined}>{desc}</span>
       </div>
-      <div className="ck-blk">
+      {admin && <div className="ck-blk">
         <span className="pd-eyebrow" id="ck-cd">Contesta desde</span>
         {!listo && !grupo ? <span className="ck-seg-sk" aria-hidden="true" /> : (
           <div className="ck-seg" role="radiogroup" aria-labelledby="ck-cd">
@@ -117,7 +112,7 @@ function ClarityBody({ project, patch }) {
         )}
         {listo && !grupo && <span className="ck-d">Falta vincular el grupo de WhatsApp de este proyecto.</span>}
         {grupo && <span className="ck-d">{grupo.group_name || 'Grupo vinculado'}</span>}
-      </div>
+      </div>}
       {err && <div className="ck-err" role="alert" style={{ flex: '1 1 100%' }}>{err}</div>}
     </div>
   )
