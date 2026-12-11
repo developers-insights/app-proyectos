@@ -1,8 +1,9 @@
 /*
  * Interruptor "AutoDev" de la ficha del proyecto. Vive en el JSON del proyecto
- * (`clarity`, `clarityAt`) y en wa_groups.clarity_instancia. La UI sólo lo muestra
- * a este mail; el candado real son los triggers de docs/migrations/2026-11-02-clarity-candado.sql,
- * que comparan contra el MISMO mail: si cambia acá, cambia allá.
+ * (`clarity`, `clarityAt`) y en wa_groups.clarity_instancia. Prenderlo y apagarlo es de todo el
+ * equipo; el número que contesta es sólo de este mail, con candado en la base
+ * (clarity_candado_grupo de docs/migrations/2026-11-02-clarity-candado.sql, que compara contra el
+ * MISMO mail: si cambia acá, cambia allá).
  */
 
 export const CLARITY_ADMIN_EMAIL = 'manuelnavarro@insightsapps.tech'
