@@ -19,6 +19,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { createClient } from '@supabase/supabase-js'
 import OnboardingLanding from './Onboarding'
 import OnboardingV2 from './OnboardingV2'
+import { fechaDeNacimiento } from './lib/nacimiento'
 import ClientIntake from './ClientIntake.jsx'
 import { intakeFor, isAnswered, intakeProgress, visibleQuestions } from './lib/intake.js'
 import { uid, AppCtx, useApp, Modal, Field, stagger, rise } from './ui.jsx'
@@ -7736,12 +7737,12 @@ const ACTIVITY_TYPES = [
 const actTypeMeta = (t) => ACTIVITY_TYPES.find((x) => x.key === t) || ACTIVITY_TYPES[0]
 
 /* Fila de solo-lectura: ícono + valor mono + (opcional) WhatsApp + copiar. */
-function ContactRow({ Ico, value, waDigits, copyTitle }) {
+function ContactRow({ Ico, value, waDigits, copyTitle, label }) {
   if (!value) return null
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '3px 0' }}>
       <Ico width={13} height={13} style={{ color: 'var(--text-faint)', flexShrink: 0 }} />
-      <span className="mono" style={{ flex: 1, fontSize: 12, color: 'var(--text-dim)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{value}</span>
+      <span className="mono" style={{ flex: 1, fontSize: 12, color: 'var(--text-dim)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{label ? `${label} ${value}` : value}</span>
       {waDigits && <a href={`https://wa.me/${waDigits}`} target="_blank" rel="noreferrer" className="btn btn-sm btn-ghost" title="Abrir WhatsApp" style={{ padding: 5, color: 'var(--text-faint)' }}><I2.whatsapp width={13} height={13} /></a>}
       <CopyBtn value={value} title={copyTitle} />
     </div>
@@ -7756,21 +7757,22 @@ const emptyExtraContact = () => ({ id: uid(), role: '', email: '', phone: '' })
    extra (rol libre + email + teléfono, ej. "Dueña"). Guarda en el Cliente
    (clientStore), mismo registro que ve la sección Clientes — no es un dato
    propio del proyecto. */
-function ClientContactCard({ client }) {
+function ClientContactCard({ client, project }) {
   const { clientStore } = useApp()
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(null)
   if (!client) return null
 
-  const startEdit = () => { setDraft({ name: client.name || '', title: client.title || '', company: client.company || '', email: client.email || '', phone: client.phone || '', extraContacts: (client.extraContacts || []).map((c) => ({ ...c })) }); setEditing(true) }
+  const startEdit = () => { setDraft({ name: client.name || '', title: client.title || '', company: client.company || '', email: client.email || '', phone: client.phone || '', birthDate: fechaDeNacimiento(client, project), extraContacts: (client.extraContacts || []).map((c) => ({ ...c })) }); setEditing(true) }
   const cancel = () => { setEditing(false); setDraft(null) }
-  const save = () => { clientStore.patch(client.id, (c) => ({ ...c, name: draft.name.trim(), title: draft.title.trim(), company: draft.company.trim(), email: draft.email.trim(), phone: draft.phone.trim(), extraContacts: draft.extraContacts.filter((x) => x.role.trim() || x.email.trim() || x.phone.trim()) })); setEditing(false); setDraft(null) }
+  const save = () => { clientStore.patch(client.id, (c) => ({ ...c, name: draft.name.trim(), title: draft.title.trim(), company: draft.company.trim(), email: draft.email.trim(), phone: draft.phone.trim(), birthDate: draft.birthDate.trim(), extraContacts: draft.extraContacts.filter((x) => x.role.trim() || x.email.trim() || x.phone.trim()) })); setEditing(false); setDraft(null) }
   const setD = (k, v) => setDraft((d) => ({ ...d, [k]: v }))
   const addExtra = () => setDraft((d) => ({ ...d, extraContacts: [...d.extraContacts, emptyExtraContact()] }))
   const setExtra = (id, k, v) => setDraft((d) => ({ ...d, extraContacts: d.extraContacts.map((c) => (c.id === id ? { ...c, [k]: v } : c)) }))
   const removeExtra = (id) => setDraft((d) => ({ ...d, extraContacts: d.extraContacts.filter((c) => c.id !== id) }))
 
   const extraContacts = client.extraContacts || []
+  const birthDate = fechaDeNacimiento(client, project)
   const waDigits = (v) => (v || '').replace(/[^0-9]/g, '')
 
   return (
@@ -7790,6 +7792,7 @@ function ClientContactCard({ client }) {
           </div>
           <ContactRow Ico={I2.mail} value={client.email} copyTitle="Copiar email" />
           <ContactRow Ico={I2.phone} value={client.phone} waDigits={waDigits(client.phone)} copyTitle="Copiar teléfono" />
+          <ContactRow Ico={I2.calendar} value={birthDate} label="Nació el" copyTitle="Copiar fecha de nacimiento" />
 
           {extraContacts.length > 0 && (
             <div style={{ marginTop: 8, paddingTop: 8, borderTop: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -7802,7 +7805,7 @@ function ClientContactCard({ client }) {
               ))}
             </div>
           )}
-          {!client.email && !client.phone && extraContacts.length === 0 && (
+          {!client.email && !client.phone && !birthDate && extraContacts.length === 0 && (
             <div style={{ fontSize: 12, color: 'var(--text-faint)' }}>Sin datos de contacto todavía.</div>
           )}
         </>
@@ -7813,6 +7816,7 @@ function ClientContactCard({ client }) {
           <input className="input" value={draft.company} onChange={(e) => setD('company', e.target.value)} placeholder="Empresa" style={{ fontSize: 12.5, padding: '6px 9px' }} />
           <input className="input mono" value={draft.email} onChange={(e) => setD('email', e.target.value)} placeholder="Email" style={{ fontSize: 12.5, padding: '6px 9px' }} />
           <input className="input mono" value={draft.phone} onChange={(e) => setD('phone', e.target.value)} placeholder="Teléfono" style={{ fontSize: 12.5, padding: '6px 9px' }} />
+          <input className="input mono" value={draft.birthDate} onChange={(e) => setD('birthDate', e.target.value)} placeholder="Fecha de nacimiento (día/mes/año)" style={{ fontSize: 12.5, padding: '6px 9px' }} />
 
           {draft.extraContacts.length > 0 && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 4, paddingTop: 8, borderTop: '1px solid var(--border)' }}>
@@ -7893,7 +7897,7 @@ function ActivityRegistry({ project, client, patch }) {
 
   const full = (
     <>
-      <ClientContactCard client={client} />
+      <ClientContactCard client={client} project={project} />
       <div style={{ padding: '16px 16px 13px', borderBottom: '1px solid var(--border)' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
           <span style={{ display: 'grid', placeItems: 'center', width: 26, height: 26, borderRadius: 9, flex: 'none', background: 'var(--accent-soft)', color: 'var(--accent)' }}>
