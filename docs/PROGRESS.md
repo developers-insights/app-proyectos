@@ -1,5 +1,9 @@
 # PROGRESS — app-proyectos
 
+## 2026-12-14 · AutoDev se entera del proyecto al crearlo
+- El trigger `clarity_aviso_proyecto` avisa también en el INSERT (`docs/migrations/2026-12-14-clarity-aviso-al-alta.sql`, aplicada): el repo del proyecto empieza a nacer sin esperar la sincronización de cada hora.
+- Probado con un proyecto de prueba: el espejo en AutoDev apareció en un segundo.
+
 ## 2026-12-04 · Tablero: las seis columnas juntas (pedido de Nacho)
 - Sin asignar, Fase 2, Fase 3, Plan de marketing, Mantenimiento mensual y **Perdidos** van en una sola fila, a lo ancho (el tablero usa el espacio de los costados). Perdidos muestra las tarjetas directo, sin tener que tocar nada; no se arrastran.
 - En la columna Perdidos, "Ver por qué y qué mejorar" abre la tabla con el motivo y lo que se podría mejorar.
