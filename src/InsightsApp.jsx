@@ -70,6 +70,7 @@ import { normalizarEntradaStore, puedeVerFase2 } from './lib/fase2.js'
 import { normalizeOpportunity } from './lib/oportunidades.js'
 import { useServiceNotes } from './notes/useServiceNotes.js'
 import { normalizeMvp, mvpDemoUrl, mvpRepoUrl, unseenMvpCount, suggestMvpsForProject } from './lib/mvps.js'
+import { repoProyectoUrl } from './lib/repoProyecto.js'
 import InsightsView, { InsightsIcon } from './insights/InsightsView.jsx'
 
 /* ============================================================================
@@ -7448,6 +7449,13 @@ function ProjectDetail({ projectId, onBack, onOpenNotes }) {
             <div className="pd-meta">
               {project.kind === 'interno' ? '◆ Interno · Insights' : (client?.company || 'Sin cliente')}
               {client?.name && <><i>·</i>{client.name}</>}
+              {repoProyectoUrl(project.githubRepo) && (
+                <><i>·</i><a href={repoProyectoUrl(project.githubRepo)} target="_blank" rel="noreferrer" className="mono"
+                  title="Abrir el repo del proyecto en GitHub (ahí está la demo)"
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 5, color: 'var(--accent)', fontWeight: 600, textDecoration: 'none' }}>
+                  <I2.github width={13} height={13} />{project.githubRepo}<I2.ext width={11} height={11} />
+                </a></>
+              )}
             </div>
             </div>
           </div>
@@ -7456,6 +7464,7 @@ function ProjectDetail({ projectId, onBack, onOpenNotes }) {
               acción destacada. Antes esto eran diez chips en dos franjas. */}
           <div className="pdh-cluster">
             <LinksMenu items={[
+              { Ico: I2.github, label: 'Repo del proyecto', url: repoProyectoUrl(project.githubRepo), onEmpty: () => setEditOpen(true) },
               { Ico: I2.ext, label: 'Testing', url: testingUrl, onEmpty: () => setEditOpen(true) },
               { Ico: I2.rocket, label: 'Producción', url: project.productionUrl, onEmpty: () => setEditOpen(true) },
               { Ico: I2.folder, label: 'Drive', url: project.driveUrl, onEmpty: () => setDriveOpen(true) },
