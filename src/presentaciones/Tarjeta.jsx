@@ -2,8 +2,8 @@ import React from 'react'
 import { useImagen } from './imagenes.js'
 
 /*
- * El cuadro de la presentación, igual en el lienzo del editor y en el modo presentación: tamaño fijo (lo da
- * tamano() en lib/presentaciones.js, así la cámara y las líneas cuadran), imagen arriba si tiene, y dos caras:
+ * El cuadro de la presentación, igual en el lienzo del editor y en el modo presentación: el tamaño lo da
+ * tamano() en lib/presentaciones.js, que mide el texto para que nunca se corte (así la cámara y las líneas cuadran), imagen arriba si tiene, y dos caras:
  * al frente el título y el detalle, atrás el "reverso" (se da vuelta al presentar).
  */
 
@@ -19,24 +19,23 @@ export const CSS_TARJETA = `
 .tj-cara{position:absolute;inset:0;display:flex;flex-direction:column;overflow:hidden;border-radius:22px;backface-visibility:hidden;-webkit-backface-visibility:hidden}
 .tj-atras{transform:rotateY(180deg);background:${AZUL};color:#fff;padding:20px 22px;justify-content:center;gap:8px;box-shadow:0 26px 60px -24px rgba(10,99,232,.6)}
 .tj-atras .tj-lbl{color:rgba(255,255,255,.78)}
-.tj-atras p{margin:0;font-size:19px;line-height:1.3;font-weight:600;letter-spacing:-.015em;display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden}
+.tj-atras p{margin:0;font-size:19px;line-height:1.3;font-weight:600;letter-spacing:-.015em;white-space:pre-line;overflow-wrap:anywhere}
 .tj-n0 .tj-atras p{font-size:24px}
 .tj-img{flex:none;background:#EDEDF0 center/cover no-repeat}
 .tj-txt{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;gap:6px;padding:16px 18px}
 .tj-lbl{font-size:11px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:${AZUL}}
-.tj-t{margin:0;font-weight:650;letter-spacing:-.02em;line-height:1.15;display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
-.tj-d{margin:0;font-size:13px;line-height:1.4;color:#6e6e73;white-space:pre-line;display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}
+.tj-t{margin:0;font-weight:650;letter-spacing:-.02em;line-height:1.15;overflow-wrap:anywhere}
+.tj-d{margin:0;font-size:13px;line-height:1.4;color:#515156;white-space:pre-line;overflow-wrap:anywhere}
 .tj-n0 .tj-frente{background:${NIEBLA};box-shadow:0 0 0 1.5px color-mix(in srgb,${AZUL} 40%,transparent),0 30px 80px -30px rgba(10,99,232,.55)}
 .tj-n0 .tj-txt{align-items:center;text-align:center;padding:20px 26px}
-.tj-n0 .tj-t{font-size:28px;-webkit-line-clamp:3}
-.tj-n0 .tj-d{font-size:14px;color:#3a3a3f;-webkit-line-clamp:2}
+.tj-n0 .tj-t{font-size:28px}
+.tj-n0 .tj-d{font-size:14px;color:#3a3a3f}
 .tj-n1 .tj-frente{background:#fff;box-shadow:0 0 0 1px #e4e4e9,0 22px 50px -30px rgba(0,0,0,.35)}
-.tj-n1 .tj-t{font-size:20px;-webkit-line-clamp:2}
-.tj-n1 .tj-d{-webkit-line-clamp:2}
+.tj-n1 .tj-t{font-size:20px}
 .tj-n2 .tj-frente{background:#F5F5F7;box-shadow:0 0 0 1px #ececf0}
-.tj-n2 .tj-txt{padding:12px 15px;gap:4px}
-.tj-n2 .tj-t{font-size:15.5px;-webkit-line-clamp:2}
-.tj-n2 .tj-d{font-size:12px;-webkit-line-clamp:2}
+.tj-n2 .tj-txt{padding:13px 15px;gap:5px}
+.tj-n2 .tj-t{font-size:16px;line-height:1.18}
+.tj-n2 .tj-d{font-size:12.5px}
 .tj.marca .tj-frente{box-shadow:0 0 0 2px ${AZUL},0 26px 60px -26px rgba(10,99,232,.5)}
 .tj.destacado .tj-frente{background:linear-gradient(#fff,#fff) padding-box,linear-gradient(135deg,${AZUL},#6aa8ff,${AZUL}) border-box;border:2px solid transparent;box-shadow:0 24px 70px -24px rgba(10,99,232,.65)}
 .tj-n0.destacado .tj-frente{background:linear-gradient(${NIEBLA},${NIEBLA}) padding-box,linear-gradient(135deg,${AZUL},#6aa8ff,${AZUL}) border-box}

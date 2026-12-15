@@ -9,7 +9,7 @@ import { logoDe } from '../lib/logos.js'
 import { mvpDemoUrl } from '../lib/mvps.js'
 import {
   RAIZ, RONDAS_PRESENTACION, presentaciones, normalizarPresentacion, borradorPresentacion, pasosPresentacion, sugerenciasPresentacion,
-  agregarHijo, cambiarNodo, ordenarArbol, borrarNodo, reordenar, hijosDe,
+  agregarHijo, cambiarNodo, ordenarArbol, sePisan, borrarNodo, reordenar, hijosDe,
 } from '../lib/presentaciones.js'
 import Lienzo from './Lienzo.jsx'
 import Presentador, { Vista } from './Presentador.jsx'
@@ -292,14 +292,15 @@ function Editor({ inicial, project, puede, store, myId, items, demos, onVolver, 
   const acciones = useMemo(() => {
     // Si cambió la forma del árbol (cuadros, ramas, orden, imágenes o piezas), se vuelve a ordenar solo.
     const firma = (ns) => ns.map((n) => `${n.id}:${n.padre}:${n.imagen ? 1 : 0}:${n.pieza ? 1 : 0}`).join('|')
-    const arbol = (f) => setB((x) => {
+    // También si un texto más largo hizo crecer un cuadro y ahora tapa a otro (arrastrar no reordena).
+    const arbol = (f, moviendo = false) => setB((x) => {
       let r = f({ nodos: x.nodos })
-      if (firma(r.nodos) !== firma(x.nodos)) r = ordenarArbol(r)
+      if (firma(r.nodos) !== firma(x.nodos) || (!moviendo && sePisan(r.nodos))) r = ordenarArbol(r)
       return { ...x, ...r }
     })
     return {
       cambiar: (id, c) => arbol((a) => cambiarNodo(a, id, c)),
-      mover: (id, pos) => arbol((a) => cambiarNodo(a, id, { x: Math.round(pos.x), y: Math.round(pos.y) })),
+      mover: (id, pos) => arbol((a) => cambiarNodo(a, id, { x: Math.round(pos.x), y: Math.round(pos.y) }), true),
       agregar: (padre) => { const id = idNuevo(); arbol((a) => agregarHijo(a, padre, { id, titulo: 'Nuevo cuadro' })); setSeleccion(id); return id },
       borrar: (id) => { arbol((a) => borrarNodo(a, id)); setSeleccion(RAIZ) },
       reordenar: (id, d) => arbol((a) => reordenar(a, id, d)),
@@ -324,6 +325,14 @@ function Editor({ inicial, project, puede, store, myId, items, demos, onVolver, 
       },
     }
   }, [supabase, pid])
+
+  // Al abrir una presentación con cuadros encimados (o que crecieron al dejar de cortar el texto), se ordena una vez.
+  const revisada = useRef(null)
+  useEffect(() => {
+    if (!puede || revisada.current === b.id) return
+    revisada.current = b.id
+    if (sePisan(p.nodos)) acciones.ordenar()
+  }, [b.id, puede]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const elegido = p.nodos.find((n) => n.id === seleccion) || null
   // Al abrir el Estudio en un cuadro sin pieza, arranca con una landing armada con su título y detalle.

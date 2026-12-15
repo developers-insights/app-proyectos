@@ -192,7 +192,8 @@ function Interior({ p, acciones, seleccion, setSeleccion, puede, logo, marca }) 
   const rf = useReactFlow()
   const [editar, setEditar] = useState(null)
   const [cae, setCae] = useState(null)
-  const layout = useMemo(() => layoutArbol(p), [p])
+  // Editando no se reordena solo mientras arrastrás: Presentaciones.jsx ya lo ordena al abrir y al cambiar textos.
+  const layout = useMemo(() => layoutArbol(p, { sinPisar: !puede }), [p, puede])
   const nodes = useMemo(() => layout.map((n) => {
     const hermanos = n.padre ? hijosDe(p.nodos, n.padre) : [n]
     const pos = hermanos.findIndex((h) => h.id === n.id)

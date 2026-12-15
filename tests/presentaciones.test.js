@@ -110,3 +110,16 @@ test('sugerencias: objetivo, calls (sin las que no gustaron), ideas, lo que se p
   assert.deepEqual(s.vender.map((x) => x.texto), ['Cobros online', 'Panel de métricas'])
   assert.deepEqual(s.demos.map((x) => x.url), ['https://x.app/'])
 })
+
+test('el cuadro crece con el texto: nunca se corta', async () => {
+  const { tamano, sePisan } = await import('../src/lib/presentaciones.js')
+  const corto = tamano({ titulo: 'Hola' }, 1)
+  const largo = tamano({ titulo: 'Un asistente que contesta y agenda en WhatsApp e Instagram', detalle: 'Como lo haría Karol, a cualquier hora, en WhatsApp e Instagram. Que les lleguen los links y las fotos al instante.' }, 1)
+  assert.equal(corto.h, 150)
+  assert.ok(largo.h > corto.h + 40, `alto ${largo.h}`)
+  const reverso = tamano({ titulo: 'x', reverso: 'a '.repeat(140) }, 2)
+  assert.ok(reverso.h > 200, `alto con reverso ${reverso.h}`)
+  const a = { id: 'raiz', padre: null, titulo: 'Objetivo', x: 0, y: 0 }
+  assert.equal(sePisan([a, { id: 'b', padre: 'raiz', titulo: 'b', x: 1000, y: 0 }]), false)
+  assert.equal(sePisan([a, { id: 'b', padre: 'raiz', titulo: 'b', x: 100, y: 100 }]), true)
+})
