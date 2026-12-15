@@ -71,11 +71,75 @@ export function nivelDe(nodos, id) {
   return k
 }
 
+/*
+ * Pedido de Nacho (15/12): ningún cuadro puede cortar su texto. El alto ya no es fijo: sale de medir el
+ * título, el detalle y el reverso con las mismas letras que usa Tarjeta.jsx (CSS_TARJETA), y el cuadro crece
+ * lo que haga falta. En el navegador se mide de verdad (canvas); en node (tests) se estima de más.
+ * Mantener en sintonía con CSS_TARJETA: anchos, paddings, tamaños de letra e interlineados.
+ */
+const SF_MEDIR = `-apple-system,BlinkMacSystemFont,'SF Pro Display','SF Pro Text','Helvetica Neue',Arial,sans-serif`
+const MEDIDAS = [
+  // w: ancho del cuadro · px/py: padding del texto · t/d: título y detalle (letra, peso, interlineado) · arriba: etiqueta "Objetivo" / número
+  { w: 440, px: 26, py: 20, gap: 6, arriba: 14, t: [28, 650, 1.15], d: [14, 400, 1.4], minH: 212, img: 170 },
+  { w: 320, px: 18, py: 16, gap: 6, arriba: 12, t: [20, 650, 1.15], d: [13, 400, 1.4], minH: 150, img: 150 },
+  { w: 280, px: 15, py: 13, gap: 5, arriba: 0, t: [16, 650, 1.18], d: [12.5, 400, 1.4], minH: 104, img: 130 },
+]
+const REVERSO = { px: 22, py: 20, lbl: 14, gap: 8, letra: [19, 600, 1.3], letra0: [24, 600, 1.3] }
+
+let ctxMedir
+function anchoTexto(texto, [px, peso]) {
+  if (ctxMedir === undefined) {
+    try { ctxMedir = typeof document !== 'undefined' ? document.createElement('canvas').getContext('2d') : null } catch { ctxMedir = null }
+  }
+  if (ctxMedir) { ctxMedir.font = `${peso} ${px}px ${SF_MEDIR}`; return ctxMedir.measureText(texto).width }
+  return texto.length * px * (peso >= 600 ? 0.6 : 0.55) // de más, para no quedarse corto
+}
+
+/** Cuántos renglones ocupa `texto` en `ancho` px, cortando por palabras como el navegador. */
+export function renglones(texto, ancho, letra) {
+  let total = 0
+  for (const par of String(texto || '').split('\n')) {
+    const palabras = par.split(/\s+/).filter(Boolean)
+    if (!palabras.length) { total += 1; continue }
+    let n = 1
+    let linea = ''
+    for (const w of palabras) {
+      const prueba = linea ? `${linea} ${w}` : w
+      if (!linea || anchoTexto(prueba, letra) <= ancho) { linea = prueba; continue }
+      n += 1
+      linea = w
+    }
+    // Una palabra más ancha que el renglón se parte (word-break): suma lo que desborda.
+    const largo = anchoTexto(linea, letra)
+    if (largo > ancho) n += Math.ceil(largo / ancho) - 1
+    total += n
+  }
+  return total
+}
+
+const cacheTam = new Map()
 export function tamano(nodo, nivel) {
-  const img = !!nodo.imagen
-  if (nivel === 0) return { w: 420, h: 212 + (img ? 170 : 0) }
-  if (nivel === 1) return { w: 300, h: 150 + (img ? 150 : 0) }
-  return { w: 250, h: 112 + (img ? 130 : 0) }
+  const k = Math.min(Math.max(nivel ?? 2, 0), 2)
+  const m = MEDIDAS[k]
+  const clave = `${k}|${nodo.titulo}|${nodo.detalle}|${nodo.reverso}|${!!nodo.imagen}|${!!nodo.demo}`
+  const hit = cacheTam.get(clave)
+  if (hit) return hit
+  const dentro = m.w - m.px * 2 - 4 // 4px de margen por el letter-spacing y el redondeo
+  const partes = []
+  if (m.arriba) partes.push(m.arriba)
+  partes.push(renglones(nodo.titulo || ' ', dentro, m.t) * m.t[0] * m.t[2])
+  if (nodo.detalle) partes.push(renglones(nodo.detalle, dentro, m.d) * m.d[0] * m.d[2])
+  if (nodo.demo) partes.push(21)
+  const frente = Math.ceil(m.py * 2 + partes.reduce((a, b) => a + b, 0) + m.gap * (partes.length - 1) + 6)
+  const L = k === 0 ? REVERSO.letra0 : REVERSO.letra
+  const atras = nodo.reverso
+    ? Math.ceil(REVERSO.py * 2 + REVERSO.lbl + REVERSO.gap + renglones(nodo.reverso, m.w - REVERSO.px * 2 - 4, L) * L[0] * L[2] + 6)
+    : 0
+  const img = nodo.imagen ? m.img : 0
+  const t = { w: m.w, h: Math.max(m.minH + img, frente + img, atras) }
+  if (cacheTam.size > 2000) cacheTam.clear()
+  cacheTam.set(clave, t)
+  return t
 }
 
 /* ───────────────────────── Normalizar ───────────────────────── */
@@ -477,9 +541,27 @@ export function piezasArbol(layout) {
   })
 }
 
-export function layoutArbol(p) {
-  return p.nodos.map((n) => {
-    const nivel = nivelDe(p.nodos, n.id)
+/** ¿Algún cuadro tapa a otro? (con sus tamaños de verdad, que crecen con el texto). */
+export function sePisan(nodos, margen = 8) {
+  const cajas = nodos.filter((n) => n.x !== null && n.y !== null).map((n) => ({ ...tamano(n, nivelDe(nodos, n.id)), x: n.x, y: n.y }))
+  for (let i = 0; i < cajas.length; i++) {
+    for (let j = i + 1; j < cajas.length; j++) {
+      const a = cajas[i]
+      const b = cajas[j]
+      if (a.x < b.x + b.w + margen && a.x + a.w + margen > b.x && a.y < b.y + b.h + margen && a.y + a.h + margen > b.y) return true
+    }
+  }
+  return false
+}
+
+/**
+ * Los cuadros con su nivel, tamaño y centro. Con `sinPisar` (presentar y sólo lectura), si hay cuadros
+ * encimados se muestran ordenados, así nunca queda uno tapado.
+ */
+export function layoutArbol(p, { sinPisar = true } = {}) {
+  const nodos = sinPisar && sePisan(p.nodos) ? ordenarArbol({ nodos: p.nodos }).nodos : p.nodos
+  return nodos.map((n) => {
+    const nivel = nivelDe(nodos, n.id)
     const t = tamano(n, nivel)
     return { ...n, nivel, ...t, cx: n.x + t.w / 2, cy: n.y + t.h / 2 }
   })
