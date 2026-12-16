@@ -269,6 +269,7 @@ export function normalizeTask(t) {
   const evidencia = normalizeEvidencia(t.evidencia)
   if (evidencia.length) out.evidencia = evidencia
   if (t.terminadaAt) out.terminadaAt = String(t.terminadaAt)
+  if (t.insightsHechaAt) out.insightsHechaAt = String(t.insightsHechaAt)
   return out
 }
 
