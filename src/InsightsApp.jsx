@@ -24,6 +24,7 @@ import ClientIntake from './ClientIntake.jsx'
 import { intakeFor, isAnswered, intakeProgress, visibleQuestions } from './lib/intake.js'
 import { uid, AppCtx, useApp, Modal, Field, stagger, rise } from './ui.jsx'
 import { I2 } from './ui/icons2.jsx'
+import NuevoProyecto, { CreatedToast } from './proyectos/NuevoProyecto.jsx'
 import {
   phaseInfo, normalizeLifecycle, billingNotice, markNoticeSent,
 } from './lib/lifecycle.js'
@@ -318,6 +319,84 @@ textarea:focus-visible,[role="button"]:focus-visible,[role="switch"]:focus-visib
 .pj-cta i{display:grid;place-items:center;width:30px;height:30px;border-radius:999px;background:color-mix(in srgb,var(--accent-contrast) 18%,transparent);
   transition:background .3s var(--e)}
 .pj-cta:hover i{background:color-mix(in srgb,var(--accent-contrast) 26%,transparent)}
+.pj-headr{display:flex;align-items:center;gap:10px}
+.pj-add{display:grid;place-items:center;flex:none;width:40px;height:40px;border-radius:999px;background:var(--text);color:var(--bg);
+  box-shadow:inset 0 1px 0 color-mix(in srgb,var(--bg) 22%,transparent),0 1px 2px rgba(0,0,0,.18);
+  transition:transform .3s var(--e),box-shadow .3s var(--e)}
+.pj-add svg{transition:transform .4s var(--e)}
+@media (hover:hover) and (pointer:fine){
+  .pj-add:hover{transform:translateY(-1px);box-shadow:inset 0 1px 0 color-mix(in srgb,var(--bg) 22%,transparent),0 8px 18px -10px rgba(0,0,0,.45)}
+  .pj-add:hover svg{transform:rotate(90deg)}
+}
+.pj-add:active{transform:scale(.94)}
+.pj-add:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.np-go{background:var(--text);color:var(--bg)}
+.np-go i{background:color-mix(in srgb,var(--bg) 20%,transparent)}
+.np-go:hover i{background:color-mix(in srgb,var(--bg) 30%,transparent)}
+.np-scrim{position:fixed;inset:0;z-index:80;display:flex;align-items:flex-start;justify-content:center;padding:14vh 16px 24px;background:rgba(0,0,0,.5);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);overflow-y:auto}
+.np-sheet{width:100%;max-width:520px;padding:22px 26px 20px;border-radius:24px;background:color-mix(in srgb,var(--card) 92%,transparent);backdrop-filter:blur(22px) saturate(140%);
+  box-shadow:inset 0 0 0 1px var(--border),inset 0 1px 0 color-mix(in srgb,var(--text) 7%,transparent),0 30px 70px -30px rgba(0,0,0,.7)}
+.np-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.np-kicker{font-size:12.5px;font-weight:600;color:var(--text-faint);letter-spacing:-.005em}
+.np-x{display:grid;place-items:center;width:30px;height:30px;border-radius:999px;color:var(--text-faint);transition:background .2s var(--e),color .2s var(--e),transform .1s}
+.np-x:hover{background:var(--bg-elevated);color:var(--text)}
+.np-x:active{transform:scale(.92)}
+.np-name{width:100%;border:0;background:transparent;outline:none;font-size:30px;line-height:1.15;font-weight:650;letter-spacing:-.03em;color:var(--text);padding:6px 0 10px;text-wrap:balance}
+.np-name:focus,.np-name:focus-visible{outline:none!important;box-shadow:none!important;border:0!important}
+.np-name::placeholder{color:var(--text-faint);opacity:.7}
+.np-line{height:1px;background:var(--border);position:relative;margin-bottom:6px}
+.np-line::after{content:"";position:absolute;left:0;top:-.5px;height:2px;width:100%;background:var(--accent);transform:scaleX(0);transform-origin:left;transition:transform .45s var(--e)}
+.np-sheet:focus-within .np-line::after{transform:scaleX(1)}
+.np-line[data-bad="1"]::after{background:var(--red);transform:scaleX(1)}
+.np-rows{display:flex;flex-direction:column;padding:6px 0 4px}
+.np-row{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:50px}
+.np-row-col{align-items:flex-start;flex-direction:column;justify-content:center;gap:8px;padding:8px 0}
+.np-k{font-size:13px;font-weight:600;color:var(--text-dim)}
+.np-seg{display:inline-flex;gap:2px;padding:3px;border-radius:12px;background:var(--bg-elevated);box-shadow:inset 0 0 0 1px var(--border)}
+.np-seg button{position:relative;height:32px;padding:0 14px;border-radius:9px;font-size:13px;font-weight:600;color:var(--text-faint);transition:color .26s var(--e)}
+.np-seg button:hover{color:var(--text-dim)}
+.np-seg button[aria-checked="true"]{color:var(--text)}
+.np-seg button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.np-seg .on{position:absolute;inset:0;border-radius:9px;background:var(--card);box-shadow:inset 0 0 0 1px var(--border),0 1px 2px rgba(0,0,0,.12)}
+.np-seg span{position:relative}
+.np-client{width:100%;display:flex;flex-direction:column;gap:8px}
+.np-input{width:100%;height:40px;padding:0 14px;border-radius:12px;border:0;background:var(--bg-elevated);box-shadow:inset 0 0 0 1px var(--border);font-size:14px;color:var(--text);outline:none;transition:box-shadow .3s var(--e)}
+.np-input:focus,.np-input:focus-visible{outline:none}
+.np-input:focus{box-shadow:inset 0 0 0 1px var(--accent-line),0 0 0 3px var(--accent-soft)}
+.np-input::placeholder{color:var(--text-faint)}
+.np-opts{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.np-pill{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:999px;font-size:13px;font-weight:600;color:var(--text-dim);background:var(--bg-elevated);box-shadow:inset 0 0 0 1px var(--border);transition:box-shadow .2s var(--e),color .2s var(--e),transform .1s}
+.np-pill:hover{color:var(--text);box-shadow:inset 0 0 0 1px var(--border-strong)}
+.np-pill:active{transform:scale(.97)}
+.np-pill-on{color:var(--accent);background:var(--accent-soft);box-shadow:inset 0 0 0 1px var(--accent-line);padding-right:6px}
+.np-pill-on button{display:grid;place-items:center;width:20px;height:20px;border-radius:999px}
+.np-pill-on button:hover{background:color-mix(in srgb,var(--accent) 16%,transparent)}
+.np-new{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:var(--accent)}
+.np-team{display:flex;gap:8px}
+.np-sel{position:relative;display:inline-flex}
+.np-sel svg{position:absolute;right:11px;top:50%;transform:translateY(-50%);pointer-events:none;color:var(--text-faint)}
+.np-sel select{appearance:none;-webkit-appearance:none;height:34px;min-width:104px;padding:0 30px 0 13px;border-radius:999px;border:0;background:var(--bg-elevated);box-shadow:inset 0 0 0 1px var(--border);font-size:13px;font-weight:600;color:var(--text-faint);cursor:pointer;outline:none;transition:box-shadow .26s var(--e),color .26s var(--e),background .26s var(--e)}
+.np-sel select:hover{color:var(--text-dim);box-shadow:inset 0 0 0 1px var(--border-strong)}
+.np-sel select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.np-sel select[data-on="1"]{color:var(--accent);background:var(--accent-soft);box-shadow:inset 0 0 0 1px var(--accent-line)}
+.np-sel option{background:var(--bg-elevated);color:var(--text)}
+.np-foot{display:flex;align-items:center;justify-content:space-between;margin-top:14px;padding-top:16px;border-top:1px solid var(--border)}
+.np-hint{font-size:12px;color:var(--text-faint)}
+.np-hint kbd{font-family:'JetBrains Mono',monospace;font-size:11px;padding:2px 6px;border-radius:6px;background:var(--bg-elevated);box-shadow:inset 0 0 0 1px var(--border);margin-right:4px}
+.np-go[data-ready="0"]{opacity:.45}
+.np-go i{transition:transform .3s var(--e),background .3s var(--e)}
+.np-go:hover i{transform:translateX(2px)}
+@media (max-width:640px){
+  .np-scrim{padding:0;align-items:flex-end}
+  .np-sheet{max-width:none;border-radius:24px 24px 0 0;padding:20px 20px calc(18px + env(safe-area-inset-bottom))}
+  .np-name{font-size:26px}
+  .np-hint{display:none}
+  .np-go{flex:1;justify-content:space-between;height:48px}
+  .np-seg button{height:36px}
+  .np-sel select{height:40px}
+  .pj-add{width:44px;height:44px}
+}
+@media (prefers-reduced-motion:reduce){.np-line::after,.np-go i{transition:none}}
 
 .pj-switch{display:inline-flex;align-items:center;gap:9px;font-size:12.5px;font-weight:600;color:var(--text-dim);
   padding:4px 10px 4px 4px;border-radius:999px;transition:color .26s var(--e),background .26s var(--e)}
@@ -3971,6 +4050,8 @@ function Projects({ onOpenProject }) {
   const [logModal, setLogModal] = useState(null)       // { projectId, kind } | null
   const [scopeFor, setScopeFor] = useState(null)       // id del proyecto para abrir Alcance (acceso directo)
   const [cardCfgFor, setCardCfgFor] = useState(null)   // id del proyecto para editar la tarjeta (links + qué mostrar)
+  const [nuevoOpen, setNuevoOpen] = useState(false)
+  const [created, setCreated] = useState(null)      // { key, text, projectId, clientId } — cartel con Deshacer
   const clientOf = (id) => data.clients.find((c) => c.id === id)
   const userOf = (id) => data.team.find((u) => u.id === id)
   const updateProject = (id, fields) => projectStore.patch(id, (p) => ({ ...p, ...fields }))
@@ -4008,6 +4089,23 @@ function Projects({ onOpenProject }) {
   // contar proyectos que el dev no ve.
   const universe = useMemo(() => visibleProjects(data.projects, me), [data.projects, me])
   const devOnlyMine = isDev(me) && !isCollab(me)
+  const puedeCrear = !devOnlyMine && !isCollab(me) && !isReader(me)
+  /* Alta a mano: no pasa por el formulario del cliente. Ver el proyecto recién
+     creado exige soltar lo que lo esconda (búsqueda, filtros, otra pestaña). */
+  const crearProyecto = ({ project, client }) => {
+    if (client) clientStore.create(client)
+    projectStore.create(project)
+    if (logActivity) logActivity({ type: 'project-add', text: `creó el proyecto "${project.name}"` })
+    setSearch(''); clearFilters(); setTab(project.stage); setView('grilla')
+    setNuevoOpen(false)
+    setCreated({ key: Date.now(), text: `"${project.name}" creado`, projectId: project.id, clientId: client ? client.id : null })
+  }
+  const deshacerAlta = () => {
+    if (!created) return
+    projectStore.remove(created.projectId)
+    if (created.clientId) clientStore.remove(created.clientId)
+    setCreated(null)
+  }
   const allTags = [...new Set(universe.flatMap((p) => (p.tags || []).map((t) => t.text)))]
   const filtersActive = clientFilter !== 'all' || pmFilter !== 'all' || devFilter !== 'all' || tagFilter !== 'all' || prioFilter !== 'all' || kindFilter !== 'all' || storesFilter !== 'all'
   const clearFilters = () => { setClientFilter('all'); setPmFilter('all'); setDevFilter('all'); setTagFilter('all'); setPrioFilter('all'); setKindFilter('all'); setStoresFilter('all') }
@@ -4074,7 +4172,14 @@ function Projects({ onOpenProject }) {
           <div className="label" style={{ marginBottom: 6 }}>Cartera</div>
           <h1 style={{ fontSize: 32, lineHeight: 1.05 }}>Proyectos</h1>
         </div>
-        <ViewSwitch value={view} onChange={setView} />
+        <div className="pj-headr">
+          {puedeCrear && (
+            <button type="button" className="pj-add" onClick={() => setNuevoOpen(true)} aria-label="Nuevo proyecto" title="Nuevo proyecto">
+              <I2.plus width={17} height={17} />
+            </button>
+          )}
+          <ViewSwitch value={view} onChange={setView} />
+        </div>
       </div>
 
       {view === 'recorrido' ? (
@@ -4172,9 +4277,10 @@ function Projects({ onOpenProject }) {
                 ? <>Sacá alguno de los filtros de arriba para ver más.</>
                 : devOnlyMine
                   ? <>Acá aparecen los proyectos que te asignan. Si falta alguno, pedíselo a tu PM.</>
-                  : <>Se crea desde el onboarding que se le manda al cliente.</>}
+                  : <>Creá uno nuevo, o esperá a que el cliente complete su onboarding.</>}
           </div>
           <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
+            {puedeCrear && !q && !filtersActive && <button className="btn btn-sm btn-accent" onClick={() => setNuevoOpen(true)}><I2.plus width={13} height={13} /> Nuevo proyecto</button>}
             {q && <button className="btn btn-sm" onClick={() => setSearch('')}>Limpiar búsqueda</button>}
             {filtersActive && <button className="btn btn-sm" onClick={clearFilters}>Quitar filtros</button>}
           </div>
@@ -4201,6 +4307,8 @@ function Projects({ onOpenProject }) {
       )}
       </>)}
 
+      <NuevoProyecto open={nuevoOpen} onClose={() => setNuevoOpen(false)} clients={data.clients} team={data.team} myId={myId} onCreate={crearProyecto} />
+      <CreatedToast toast={created} onUndo={deshacerAlta} onOpen={() => { const id = created.projectId; setCreated(null); onOpenProject(id) }} onDone={() => setCreated(null)} />
       <StageConfirmModal open={!!stageAsk} to={stageAsk?.to} project={data.projects.find((p) => p.id === stageAsk?.projectId)}
         onClose={() => setStageAsk(null)} onConfirm={(to) => { commitStage(stageAsk.projectId, to); setStageAsk(null) }} />
       <ProjectLogModal open={!!logModal} kind={logModal?.kind} project={data.projects.find((p) => p.id === logModal?.projectId)} onClose={() => setLogModal(null)} patch={(fn) => patchProject(logModal.projectId, fn)} />
