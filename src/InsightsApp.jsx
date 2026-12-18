@@ -2376,7 +2376,12 @@ function useRowCollection({ table, normalize = (x) => x, seed = () => [], cacheK
     })
   }
 
-  return { items, ready, saving, create, patch, patchIf, upsert, remove, mergeRemote }
+  // Carga completa forzada: descarta el cursor incremental. Hace falta cuando cambia
+  // lo que la base le deja ver a este usuario (p. ej. le asignan un proyecto): esas
+  // filas no cambiaron, su sync_at es viejo y la carga incremental nunca las trae.
+  const resync = () => { if (syncKey) { try { localStorage.removeItem(syncKey) } catch (e) { /* ignore */ } } return loadRows() }
+
+  return { items, ready, saving, create, patch, patchIf, upsert, remove, mergeRemote, resync }
 }
 
 /* Normalizadores por colección — espejan lo que hacía migrate() cuando estas
@@ -9837,6 +9842,19 @@ function AppShell({ session, onLogout }) {
 
   // Badge de sync: agregado del estado de todas las tablas.
   const allStores = [projectStore, clientStore, teamStore, callStore, activityStore, sopCatStore, sopProcStore, chatStore, videoStore, agencyAccountStore, mvpStore, opportunityStore, fase2Store]
+  // Si cambió el acceso de este usuario (rol, tipo de acceso o proyectos asignados), la
+  // copia local puede no tener filas que ahora sí puede ver: se recarga todo completo.
+  const myTeamId = typeof localStorage !== 'undefined' ? localStorage.getItem('my_team_id') : ''
+  const meRow = teamStore.items.find((u) => u.id === myTeamId)
+  const accessSig = meRow ? [meRow.status, meRow.access, meRow.role, [...collabProjectIds(meRow)].sort().join(',')].join('|') : ''
+  useEffect(() => {
+    if (!cloudEnabled || !teamStore.ready || !accessSig) return
+    let prev = null
+    try { prev = localStorage.getItem('rc_access_sig') } catch (e) { /* ignore */ }
+    if (prev === accessSig) return
+    try { localStorage.setItem('rc_access_sig', accessSig); localStorage.removeItem(PLANS_CACHE + ':sync') } catch (e) { /* quota */ }
+    allStores.forEach((s) => s.resync())
+  }, [accessSig, teamStore.ready]) // eslint-disable-line react-hooks/exhaustive-deps
   const anyLoading = !planStore.plansReady || !taskStore.tasksReady || allStores.some((s) => !s.ready)
   const anySaving = allStores.some((s) => s.saving)
   const sync = !cloudEnabled ? 'local' : anyLoading ? 'loading' : anySaving ? 'saving' : 'saved'
